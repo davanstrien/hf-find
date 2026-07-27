@@ -33,9 +33,14 @@ from .client import SearchError
 _EPILOG = (
     "Examples:\n\n"
     '  hf find datasets "digitized herbarium specimens" -k 5\n\n'
-    '  hf find models "OCR" --max-params 2B   (size filter accepts 2B / 500M)\n\n'
+    '  hf find datasets "aerial segmentation" --task image-segmentation --license apache-2.0\n\n'
+    '  hf find models "real-time object detection" --license apache-2.0 --max-params 2B\n\n'
+    '  hf find models "OCR" --min-downloads 100 --sort-by downloads\n\n'
     "  hf find similar biglam/hmd_newspapers   (auto-detects dataset vs model)\n\n"
     "  hf find trending datasets --format json   (one JSON object for scripts)\n\n"
+    "Filters (datasets, models and similar): --task, --license, --language, --modified-since, "
+    "--min-likes, --min-downloads; models also take --min-params/--max-params (2B / 500M). "
+    "Re-rank with --sort-by likes|downloads.\n\n"
     "Output: a table in a terminal; TSV when an agent is detected; --format json for a "
     "structured object; --format quiet for bare ids. Data on stdout, hints on stderr."
 )
@@ -106,15 +111,32 @@ def _fmt_count(n: Optional[int]) -> str:
     return str(n)
 
 
+def _fmt_meta(value: Optional[str]) -> str:
+    """First value of a comma-joined card field, with a count of any extras.
+
+    `task` and `language` are multi-value in the source cards ('image-segmentation,
+    object-detection'); the human table has no room for the full list, so show the
+    first and flag the rest. Agent TSV gets the raw value instead.
+    """
+    if not value:
+        return "-"
+    parts = [p.strip() for p in value.split(",") if p.strip()]
+    if not parts:
+        return "-"
+    return parts[0] if len(parts) == 1 else f"{parts[0]}+{len(parts) - 1}"
+
+
 def _human_table(items: list[dict[str, Any]], kind: str) -> str:
     id_key = _id_key(kind)
     is_models = kind == "models"
 
-    # Fixed (non-summary) columns, formatted up front.
+    # Fixed (non-summary) columns, formatted up front. LICENSE and TASK earn
+    # their width: they are the two fields callers most often need a second
+    # command to recover, and they name the filters that narrow the search.
     headers = ["ID", "SIM", "LIKES", "DLOADS"]
     if is_models:
         headers.append("PARAMS")
-    headers.append("SUMMARY")
+    headers += ["LICENSE", "TASK", "SUMMARY"]
 
     fixed_rows: list[list[str]] = []
     summaries: list[str] = []
@@ -127,6 +149,7 @@ def _human_table(items: list[dict[str, Any]], kind: str) -> str:
         ]
         if is_models:
             row.append(_fmt_count(it.get("param_count")))
+        row += [_fmt_meta(it.get("license")), _fmt_meta(it.get("task"))]
         fixed_rows.append(row)
         summaries.append(" ".join((it.get("summary") or "").split()))
 
@@ -154,15 +177,17 @@ def _truncate(text: str, width: int) -> str:
 
 
 def _agent_headers(kind: str) -> list[str]:
-    """Column order for agent TSV: id, similarity, counts, [params,] summary last.
+    """Column order for agent TSV: id, similarity, counts, [params,] meta, summary last.
 
     Summary goes last because it is free text; the raw API field names are used
     (matching the JSON payload) and floats/ints are emitted unrounded for agents.
+    `license` and `task` ride in the result row because an agent otherwise has to
+    spend a `hf models info` call per candidate to recover them.
     """
     headers = [_id_key(kind), "similarity", "likes", "downloads"]
     if kind == "models":
         headers.append("param_count")
-    headers.append("summary")
+    headers += ["license", "task", "summary"]
     return headers
 
 
@@ -269,15 +294,74 @@ def _escape_hatch_hint(kind: str) -> None:
     )
 
 
-def _search_hints(items: list[dict[str, Any]], kind: str) -> None:
+# Below this cosine the result set is topically unrelated rather than merely
+# imperfect: "iSAID aerial" peaks at 0.66 and returns aircraft-CFD datasets.
+_WEAK_SIM = 0.70
+
+
+def _modal(items: list[dict[str, Any]], field: str) -> Optional[str]:
+    """Most common single value of a card field across a result set."""
+    counts: dict[str, int] = {}
+    for it in items:
+        for part in (it.get(field) or "").split(","):
+            part = part.strip()
+            if part:
+                counts[part] = counts.get(part, 0) + 1
+    return max(counts, key=lambda key: counts[key]) if counts else None
+
+
+def _narrow_hint(items: list[dict[str, Any]], used_filters: bool) -> None:
+    """Name the filters, in the data path, as a runnable command.
+
+    Top-level ``--help`` is the only place these flags were documented, and an
+    agent does not read it unless told to — so an unfiltered search advertises
+    the narrowing it could have done, built from values actually present in the
+    results. Same contract as the other hints: a next command, never a pre-fetch.
+    """
+    if used_filters:
+        return
+    parts = []
+    if (task := _modal(items, "task")) is not None:
+        parts.append(f"--task {task}")
+    if (license_ := _modal(items, "license")) is not None:
+        parts.append(f"--license {license_}")
+    parts.append("--min-downloads 100")
+    _hint(f"narrow: {' '.join(parts)}")
+
+
+def _search_hints(
+    items: list[dict[str, Any]],
+    kind: str,
+    *,
+    used_filters: bool = False,
+    requested: Optional[int] = None,
+) -> None:
     if not items:
         _hint("no matches — try broader terms or drop --min-likes/--min-downloads filters")
         _escape_hatch_hint(kind)
         return
     top = items[0].get(_id_key(kind), "")
+    weak = (items[0].get("similarity") or 0.0) < _WEAK_SIM
+    if weak:
+        _hint(
+            "low similarity — nothing in the index closely matches these terms; "
+            f'for an exact repo name try: hf {kind} ls --search "<name>"'
+        )
+    if requested is not None and len(items) < requested:
+        _hint(
+            f"returned {len(items)} of {requested} — filters and near-duplicate collapse "
+            "both shrink a result set; widen the filters or raise -k"
+        )
     _hint(f"explore: hf find similar {top}")
     _hint(f"view: {_card_cmd(kind, top)}")
-    _escape_hatch_hint(kind)
+    # A narrowing hint built from a weak result set points further into the wrong
+    # neighbourhood ("iSAID" -> --task tabular-classification), so skip it there.
+    if not weak:
+        _narrow_hint(items, used_filters)
+    # The bulk/offline pointer is static and repeats on every search; only spend
+    # the two lines when the caller looks like they need it.
+    if weak or (requested is not None and requested >= 20):
+        _escape_hatch_hint(kind)
 
 
 def _similar_hints(items: list[dict[str, Any]], kind: str) -> None:
@@ -317,7 +401,8 @@ def datasets(
     except SearchError as e:
         _fail(e)
     _emit(items, "datasets", query=query)
-    _search_hints(items, "datasets")
+    used = any(f is not None for f in (sort_by, min_likes, min_downloads, task, license, language, modified_since))
+    _search_hints(items, "datasets", used_filters=used, requested=k)
 
 
 @app.command()
@@ -363,7 +448,11 @@ def models(
     except SearchError as e:
         _fail(e)
     _emit(items, "models", query=query)
-    _search_hints(items, "models")
+    used = any(
+        f is not None
+        for f in (sort_by, min_likes, min_downloads, min_pc, max_pc, task, license, language, modified_since)
+    )
+    _search_hints(items, "models", used_filters=used, requested=k)
 
 
 @app.command()

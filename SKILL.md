@@ -1,0 +1,76 @@
+---
+name: hf-find
+description: Semantic search over Hugging Face Hub datasets and models via the `hf find` CLI extension. Use when looking for datasets or models by what they are rather than by name — "find aerial segmentation datasets", "a permissively licensed real-time detector", "datasets like X". For an exact repo name, use `hf datasets ls --search` instead.
+---
+
+# hf find
+
+`hf find` searches the Hub by meaning, over an index of one-sentence summaries of every dataset
+and model card. It complements the built-in `hf datasets ls --search` / `hf models ls --search`,
+which match substrings in repo names and miss anything phrased differently.
+
+Pick the right tool:
+
+| Need | Use |
+|---|---|
+| Concept / description ("aerial segmentation datasets") | `hf find datasets "..."` |
+| Exact or partial repo name ("iSAID", "rtdetr") | `hf datasets ls --search` / `hf models ls --search` |
+| More like a repo you already have | `hf find similar <repo_id>` |
+
+## Commands
+
+```
+hf find datasets QUERY     # semantic search over datasets
+hf find models QUERY       # semantic search over models
+hf find similar REPO_ID    # repos similar to this one (auto-detects dataset vs model)
+hf find trending [datasets|models]
+hf find status             # backend health + index freshness
+```
+
+## Filters — use these, they do most of the work
+
+Available on `datasets`, `models` and `similar`:
+
+- `--task` — pipeline/task tag, e.g. `image-segmentation`, `object-detection`, `text-generation`
+- `--license` — e.g. `apache-2.0`, `mit`, `cc-by-4.0`
+- `--language` — e.g. `en` (also matches ISO-639-3 equivalents)
+- `--modified-since` — ISO date, e.g. `2026-01-01`
+- `--min-likes`, `--min-downloads` — quality floor; `--min-downloads 100` cuts most abandoned repos
+- `--sort-by likes|downloads` — re-rank the matches
+
+Models also take `--min-params` / `--max-params`, accepting `2B`, `500M` or a plain int.
+
+```bash
+hf find datasets "aerial segmentation" --task image-segmentation --min-downloads 100
+hf find models "real-time object detection" --license apache-2.0 --max-params 2B
+```
+
+Ranking is by semantic similarity alone, so a 0-download mirror can outrank the canonical repo.
+When it matters that a result is real and maintained, add `--min-downloads` or `--sort-by
+downloads` rather than trusting the default order.
+
+## Reading the output
+
+Each result carries `license` and `task` alongside the id, similarity, likes, downloads and a
+one-sentence summary — so there is no need to call `hf datasets info` / `hf models info` per
+candidate just to check a licence.
+
+The summary describes the card, not the files. Before committing to a dataset for training,
+confirm it actually holds what you need (`hf datasets info <id>`): some repos hold annotations
+only, with images hosted elsewhere.
+
+Output adapts to the caller: an aligned table in a terminal, TSV when an agent is detected,
+`--format json` for one structured object, `--format quiet` for bare ids. Data goes to stdout,
+hints to stderr; `json` and `quiet` keep stderr empty so a `2>&1` capture still parses.
+
+Hints on stderr suggest the next command — a `narrow:` line proposes concrete filters for an
+unfiltered search, and a low-similarity warning means nothing in the index really matched.
+
+## Install
+
+```bash
+hf extensions install davanstrien/hf-find
+```
+
+Installed extensions are not listed in `hf`'s main command tree — check with
+`hf extensions list`, not `which hf-find`.
