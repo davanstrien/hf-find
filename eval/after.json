@@ -1,0 +1,541 @@
+{
+  "summary": {
+    "mean_recall": 0.4345238095238095,
+    "queries_with_zero_hits": 4,
+    "n_scored": 14,
+    "zero_download_rate": 0.23225806451612904,
+    "short_result_sets": []
+  },
+  "results": [
+    {
+      "id": "aerial-sat-seg",
+      "query": "aerial satellite image segmentation",
+      "kind": "datasets",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "IGNF/FLAIR-1-2",
+        "dronefreak/UAVid-2020",
+        "dragon7/LandCover.ai",
+        "isaaccorley/landcoverai"
+      ],
+      "hits": [
+        "IGNF/FLAIR-1-2"
+      ],
+      "misses": [
+        "dronefreak/UAVid-2020",
+        "dragon7/LandCover.ai",
+        "isaaccorley/landcoverai"
+      ],
+      "recall": 0.25,
+      "first_rank": 4,
+      "returned": [
+        "isaaccorley/isaid",
+        "IsuruDiIshan/amazon-sentinel2-forest-segmentation",
+        "NickBurns/atlantic-sentinel2-forest-segmentation",
+        "IGNF/FLAIR-1-2",
+        "j-h-f/S2WC-RSS-like",
+        "kshitijrajsharma/hot-building-segmentation",
+        "Voxel51/RegSegRS",
+        "harshinde/Aerial-Imagery",
+        "0x365/eo-crop-type-belgium",
+        "hotosm/vhr-building-segmentation"
+      ],
+      "top_similarity": 0.8295510411262512,
+      "zero_download_slots": 2,
+      "missing_license": 0
+    },
+    {
+      "id": "aerial-det-seg",
+      "query": "aerial object detection segmentation",
+      "kind": "datasets",
+      "filters": {},
+      "n_returned": 15,
+      "k": 15,
+      "expect": [
+        "isaaccorley/isaid",
+        "luisml77/aerial-d",
+        "Voxel51/SkyScenes",
+        "jeff-calderon/UAV_INST_DATA"
+      ],
+      "hits": [
+        "isaaccorley/isaid",
+        "luisml77/aerial-d",
+        "Voxel51/SkyScenes",
+        "jeff-calderon/UAV_INST_DATA"
+      ],
+      "misses": [],
+      "recall": 1.0,
+      "first_rank": 1,
+      "returned": [
+        "isaaccorley/isaid",
+        "benjamintli/dota-v1.5",
+        "luisml77/aerial-d",
+        "Voxel51/SkyScenes",
+        "ratio1/Drone_Detection_Survaillance",
+        "waltgrace/fiber-optic-drones",
+        "Tanishjain9/AerialObjects-2025",
+        "waltgrace/fiber-optic-drones-labels",
+        "kshitijrajsharma/hot-building-segmentation",
+        "robro/obstaclenot-voc2007-bbox",
+        "thang101020/BiRefNet",
+        "LibreYOLO/axial-mri",
+        "hotosm/vhr-building-segmentation",
+        "jeff-calderon/UAV_INST_DATA",
+        "wilgomoreira/dataset_vineyardLogits_softmax"
+      ],
+      "top_similarity": 0.8490413427352905,
+      "zero_download_slots": 3,
+      "missing_license": 2
+    },
+    {
+      "id": "isaid-name",
+      "query": "iSAID",
+      "kind": "datasets",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "ariG23498/iSAID",
+        "isaaccorley/isaid"
+      ],
+      "hits": [
+        "ariG23498/iSAID",
+        "isaaccorley/isaid"
+      ],
+      "misses": [],
+      "recall": 1.0,
+      "first_rank": 2,
+      "returned": [
+        "AiEDA/iDATA",
+        "ariG23498/iSAID",
+        "aixk/lllm-550m-dataset-v1-tokenized-packed",
+        "DMshpark/isaid",
+        "goldpotatoes/ice-id",
+        "isaidchia/sharktank_pitches",
+        "shi0222/iDATA",
+        "isaidchia/sharktank_pitches_modified",
+        "electricsheepafrica/africa-synth-governance-national-id-coverage-all",
+        "isaaccorley/isaid"
+      ],
+      "top_similarity": 0.6994340419769287,
+      "zero_download_slots": 0,
+      "missing_license": 4
+    },
+    {
+      "id": "isaid-descriptive",
+      "query": "iSAID instance segmentation aerial",
+      "kind": "datasets",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "ariG23498/iSAID",
+        "isaaccorley/isaid",
+        "Voxel51/SkyScenes"
+      ],
+      "hits": [
+        "isaaccorley/isaid",
+        "Voxel51/SkyScenes"
+      ],
+      "misses": [
+        "ariG23498/iSAID"
+      ],
+      "recall": 0.6666666666666666,
+      "first_rank": 1,
+      "returned": [
+        "isaaccorley/isaid",
+        "usmanhf/INRIA-Aerial-Image-Labeling",
+        "Voxel51/SkyScenes",
+        "justiceLord/INRIA-Aerial-Image-Labeling",
+        "markus-42/SegFly",
+        "hotosm/vhr-building-segmentation",
+        "dronnix-io/drone-building-extraction",
+        "Voxel51/RegSegRS",
+        "ameenalmhanaa1/AID",
+        "luisml77/aerial-d"
+      ],
+      "top_similarity": 0.7828963994979858,
+      "zero_download_slots": 3,
+      "missing_license": 1
+    },
+    {
+      "id": "drone-semseg",
+      "query": "drone imagery semantic segmentation",
+      "kind": "datasets",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "dronefreak/UAVid-2020",
+        "Voxel51/SkyScenes"
+      ],
+      "hits": [
+        "Voxel51/SkyScenes"
+      ],
+      "misses": [
+        "dronefreak/UAVid-2020"
+      ],
+      "recall": 0.5,
+      "first_rank": 3,
+      "returned": [
+        "Voxel51/RIS-LAD",
+        "hotosm/vhr-building-segmentation",
+        "Voxel51/SkyScenes",
+        "toolambr/s2_lc_leuven_tiled",
+        "dronnix-io/drone-building-extraction",
+        "precisionaiinc/AgriStress-500",
+        "yuyijiong/remote_sensing_quality_inspect",
+        "Voxel51/dronescapes2_annotated_train_set",
+        "kshitijrajsharma/hot-building-segmentation",
+        "IGNF/FLAIR-1-2"
+      ],
+      "top_similarity": 0.8027469515800476,
+      "zero_download_slots": 1,
+      "missing_license": 4
+    },
+    {
+      "id": "landcover",
+      "query": "land cover segmentation remote sensing",
+      "kind": "datasets",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "dragon7/LandCover.ai",
+        "isaaccorley/landcoverai",
+        "IGNF/FLAIR-1-2"
+      ],
+      "hits": [
+        "IGNF/FLAIR-1-2"
+      ],
+      "misses": [
+        "dragon7/LandCover.ai",
+        "isaaccorley/landcoverai"
+      ],
+      "recall": 0.3333333333333333,
+      "first_rank": 10,
+      "returned": [
+        "martinkorelic/dpr-dataset-amazon",
+        "satwikshreshth1/lulc-22-models-comparison",
+        "wtr001/S2_MultiSenGE_GT_zarr",
+        "j-h-f/S2WC-RSS-like",
+        "Mobiusi/Land-Use-Cover-Remote-Sensing-Dataset",
+        "nikolkoo/SatelliteSegmentation",
+        "GFM-Bench/DFC2020",
+        "lothanspace/change4-tcm-dataset",
+        "arjunrao2000/geolayers",
+        "IGNF/FLAIR-1-2"
+      ],
+      "top_similarity": 0.8293179273605347,
+      "zero_download_slots": 1,
+      "missing_license": 3
+    },
+    {
+      "id": "aerial-surveillance",
+      "query": "aerial imagery object detection drone surveillance",
+      "kind": "datasets",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "Voxel51/VisDrone2019-DET",
+        "luisml77/aerial-d"
+      ],
+      "hits": [],
+      "misses": [
+        "Voxel51/VisDrone2019-DET",
+        "luisml77/aerial-d"
+      ],
+      "recall": 0.0,
+      "first_rank": null,
+      "returned": [
+        "ratio1/Drone_Detection_Survaillance",
+        "LucasBalbi/assignment3-drone-detections",
+        "lgrzybowski/seraphim-drone-detection-dataset",
+        "imageomics/thewilds_drones",
+        "Tanishjain9/AerialObjects-2025",
+        "Dras10/drone-detections",
+        "silveroupti/VisDrone",
+        "Akshay-Soni/seraphim-drone-detection-dataset",
+        "XIaosj/seraphim-drone-detection-dataset",
+        "ruchiksy/UAVTracking"
+      ],
+      "top_similarity": 0.86618971824646,
+      "zero_download_slots": 2,
+      "missing_license": 2
+    },
+    {
+      "id": "ui-detection",
+      "query": "UI element detection",
+      "kind": "datasets",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "Voxel51/rico"
+      ],
+      "hits": [
+        "Voxel51/rico"
+      ],
+      "misses": [],
+      "recall": 1.0,
+      "first_rank": 8,
+      "returned": [
+        "egnch/real-ui",
+        "sudhirsa2219/UI-Elements-Detection-Dataset",
+        "H7324/UI-Elements-Detection-Dataset",
+        "ZhihaoNan/AtomBlock-WebUI",
+        "macpaw-research/Screen2AX-Element",
+        "Micasa997/two-box-judge-gui-sharded",
+        "mlfoundations-cua-dev/easyr1-omniact-only-4k9-omniparser-qwen-tool-call-4MP",
+        "Voxel51/rico",
+        "mlfoundations-cua-dev/easyr1-grounding-dataset-10k-omniparser-filtered-4MP",
+        "Baptiste-HUVELLE-10/ui-dataset"
+      ],
+      "top_similarity": 0.8087171912193298,
+      "zero_download_slots": 1,
+      "missing_license": 4
+    },
+    {
+      "id": "herbarium",
+      "query": "digitized herbarium specimens",
+      "kind": "datasets",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [],
+      "hits": [],
+      "misses": [],
+      "recall": null,
+      "first_rank": null,
+      "returned": [
+        "biglam/index-cards-cas-galapagos-stewart-specimens",
+        "biglam/index-cards-harvard-botany-metropolitan-flora",
+        "zghem/incunabula-pages",
+        "HirakoSan/bio-lens",
+        "biglam/sloane-catalogues",
+        "Atsushi/fungi_diagnostic_chars_comparison_japanese",
+        "kaityc06/Herbarium-2022-FGVC9_masked",
+        "annaviklund/massid45-specimens",
+        "museado/folios",
+        "ferjorosa/bne-hemeroteca-publications"
+      ],
+      "top_similarity": 0.7663719654083252,
+      "zero_download_slots": 3,
+      "missing_license": 2
+    },
+    {
+      "id": "realtime-detect",
+      "query": "real-time object detection",
+      "kind": "models",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "PekingU/rtdetr_v2_r18vd",
+        "PekingU/rtdetr_r50vd",
+        "Roboflow/rf-detr-base"
+      ],
+      "hits": [
+        "PekingU/rtdetr_r50vd"
+      ],
+      "misses": [
+        "PekingU/rtdetr_v2_r18vd",
+        "Roboflow/rf-detr-base"
+      ],
+      "recall": 0.3333333333333333,
+      "first_rank": 2,
+      "returned": [
+        "mlboydaisuke/RF-DETR-CoreAI",
+        "PekingU/rtdetr_r50vd",
+        "OpenRAL/rskill-rtdetr_v2_r50vd-any-coco-fp16",
+        "Chappieut/Industrial-Site-Safety-Detection-v1",
+        "birder-project/lw_detr_2stg_objects365-coco_pe_spatial_s16",
+        "AnnaZhang/lwdetr_small_60e_coco",
+        "stevenbucaille/lwdetr_tiny_30e_objects365",
+        "PekingU/rtdetr_r18vd_coco_o365",
+        "PekingU/rtdetr_r18vd",
+        "Umutsyhn/traffic-vehicle-detection"
+      ],
+      "top_similarity": 0.7734074592590332,
+      "zero_download_slots": 2,
+      "missing_license": 0
+    },
+    {
+      "id": "yolo-realtime",
+      "query": "YOLO real-time object detection",
+      "kind": "models",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "hustvl/yolos-tiny",
+        "PekingU/rtdetr_r50vd"
+      ],
+      "hits": [],
+      "misses": [
+        "hustvl/yolos-tiny",
+        "PekingU/rtdetr_r50vd"
+      ],
+      "recall": 0.0,
+      "first_rank": null,
+      "returned": [
+        "kadirnar/Yolov10",
+        "kairess/baby-face-detection-yolov10",
+        "Ambarella/YOLOX",
+        "dictvv/yolov7_2",
+        "Intel/object-detection",
+        "Shimmerlie/yolov10s",
+        "Umutsyhn/traffic-vehicle-detection",
+        "qualcomm/YOLOv8-Detection",
+        "rgurbanli16234/skywalker-object-detection-model",
+        "qualcomm/Yolo-v3"
+      ],
+      "top_similarity": 0.8228117227554321,
+      "zero_download_slots": 8,
+      "missing_license": 3
+    },
+    {
+      "id": "rfdetr-seg",
+      "query": "RF-DETR segmentation",
+      "kind": "models",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "Roboflow/rf-detr-segmentation",
+        "stevenbucaille/rf-detr-seg-medium"
+      ],
+      "hits": [
+        "stevenbucaille/rf-detr-seg-medium"
+      ],
+      "misses": [
+        "Roboflow/rf-detr-segmentation"
+      ],
+      "recall": 0.5,
+      "first_rank": 1,
+      "returned": [
+        "stevenbucaille/rf-detr-seg-medium",
+        "stevenbucaille/rf-detr-seg-xlarge",
+        "stevenbucaille/rf-detr-seg-small",
+        "Roboflow/rf-detr-seg-xxlarge",
+        "stevenbucaille/rf-detr-seg-large",
+        "Roboflow/rf-detr-seg-nano",
+        "Roboflow/rf-detr-base",
+        "stevenbucaille/rf-detr-base",
+        "Roboflow/rf-detr-medium",
+        "OpenVINO/rfdetr_seg_small-fp16-ov"
+      ],
+      "top_similarity": 0.8117721676826477,
+      "zero_download_slots": 1,
+      "missing_license": 0
+    },
+    {
+      "id": "instance-seg-coco",
+      "query": "instance segmentation model trained on COCO",
+      "kind": "models",
+      "filters": {},
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "Roboflow/rf-detr-segmentation"
+      ],
+      "hits": [],
+      "misses": [
+        "Roboflow/rf-detr-segmentation"
+      ],
+      "recall": 0.0,
+      "first_rank": null,
+      "returned": [
+        "slnkvdns/finetune-instance-segmentation-alpha-dent-mask2former-base",
+        "tue-mps/coco_instance_pmt_large_1280_dinov3",
+        "tue-mps/eomt-dinov3-coco-instance-large-1280",
+        "tue-mps/coco_instance_pmt_large_640_dinov3",
+        "Kunitomi/coffee-bean-maskrcnn",
+        "industoai/Egg-Instance-Segmentation",
+        "pasqualedem/label_anything_coco_fold1_mae_coh54ws0",
+        "KatsuhiroKusano/finetune",
+        "stevenbucaille/rf-detr-seg-small",
+        "lucid-dl/mask-rcnn-resnet-50-fpn"
+      ],
+      "top_similarity": 0.7908923029899597,
+      "zero_download_slots": 7,
+      "missing_license": 0
+    },
+    {
+      "id": "aerial-seg-filtered",
+      "query": "aerial segmentation",
+      "kind": "datasets",
+      "filters": {
+        "task": "image-segmentation"
+      },
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "dronefreak/UAVid-2020",
+        "dragon7/LandCover.ai"
+      ],
+      "hits": [],
+      "misses": [
+        "dronefreak/UAVid-2020",
+        "dragon7/LandCover.ai"
+      ],
+      "recall": 0.0,
+      "first_rank": null,
+      "returned": [
+        "luisml77/aerial-d",
+        "kshitijrajsharma/hot-building-segmentation",
+        "Voxel51/SkyScenes",
+        "hotosm/vhr-building-segmentation",
+        "justiceLord/INRIA-Aerial-Image-Labeling",
+        "usmanhf/INRIA-Aerial-Image-Labeling",
+        "Mobiusi/Post-Disaster-Ruins-Drone-Aerial-Damage-Assessment-Dataset",
+        "Voxel51/RegSegRS",
+        "wilgomoreira/dataset_vineyardLogits_softmax",
+        "IGNF/FLAIR-1-2"
+      ],
+      "top_similarity": 0.8214396834373474,
+      "zero_download_slots": 1,
+      "missing_license": 1
+    },
+    {
+      "id": "realtime-permissive",
+      "query": "real-time object detection",
+      "kind": "models",
+      "filters": {
+        "license": "apache-2.0"
+      },
+      "n_returned": 10,
+      "k": 10,
+      "expect": [
+        "Roboflow/rf-detr-base",
+        "PekingU/rtdetr_r50vd"
+      ],
+      "hits": [
+        "PekingU/rtdetr_r50vd"
+      ],
+      "misses": [
+        "Roboflow/rf-detr-base"
+      ],
+      "recall": 0.5,
+      "first_rank": 2,
+      "returned": [
+        "mlboydaisuke/RF-DETR-CoreAI",
+        "PekingU/rtdetr_r50vd",
+        "OpenRAL/rskill-rtdetr_v2_r50vd-any-coco-fp16",
+        "birder-project/lw_detr_2stg_objects365-coco_pe_spatial_s16",
+        "AnnaZhang/lwdetr_small_60e_coco",
+        "stevenbucaille/lwdetr_tiny_30e_objects365",
+        "PekingU/rtdetr_r18vd_coco_o365",
+        "PekingU/rtdetr_r18vd",
+        "Umutsyhn/traffic-vehicle-detection",
+        "stevenbucaille/lwdetr_xlarge_30e_objects365"
+      ],
+      "top_similarity": 0.7734074592590332,
+      "zero_download_slots": 1,
+      "missing_license": 0
+    }
+  ]
+}

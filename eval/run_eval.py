@@ -5,6 +5,29 @@ Every expected id in ``queries.jsonl`` was verified present in the index (via
 never be recalled, and would quietly cap the score. Re-verify with ``--verify``
 if the corpus is rebuilt.
 
+WHAT THIS MEASURES, AND WHAT IT DOES NOT
+----------------------------------------
+Recall here is agreement with a hand-picked expected list, NOT result quality.
+The expected repos were chosen because they are canonical, so any change that
+favours canonical repos scores well by construction. Two concrete failures seen
+in practice:
+
+* A popularity prior scored +0.07 mean recall on this set and looked like a clear
+  win. A blind judge A/B over unseen queries then split by domain — mainstream
+  14-2 for the prior, niche/GLAM 3-5 against it. The prior ships disabled.
+* Raising EMB_DIM 256 -> 1024 scored -0.11 mean recall and looked like a clear
+  loss. Inspection showed the biggest "regression" (ui-detection, 1.00 -> 0.00)
+  was this set marking a BETTER list as a total failure: 1024-d returned
+  biglab/webui-350k-elements and YashJain/UI-Elements-Detection-Dataset, more
+  literally on-query than the Voxel51/rico that happened to be the only expected
+  id. A blind A/B then found no significant difference (14-10, p=0.54).
+
+So: use this as a regression tripwire for correctness changes (did a result set
+shrink, did a known repo vanish, did the zero-download rate move), where the
+expected list is not load-bearing. For anything that reorders results, the
+arbiter is a blind A/B on queries outside this set — see the popularity-prior
+note in hub-search-api/app.py. Do not ship a ranking change on this number alone.
+
 Usage:
     uv run eval/run_eval.py                  # score, human table
     uv run eval/run_eval.py --json out.json  # also save for a before/after diff
