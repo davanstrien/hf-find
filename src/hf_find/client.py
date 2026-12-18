@@ -106,6 +106,7 @@ def search(
     license: str | None = None,
     language: str | None = None,
     modified_after: str | None = None,
+    exclude_quantized: bool = False,
 ) -> list[dict[str, Any]]:
     """Semantic search over ``datasets`` or ``models``."""
     params: dict[str, Any] = {
@@ -119,10 +120,13 @@ def search(
         "language": language,
         "modified_after": modified_after,
     }
-    # Size bounds only mean something for models; datasets must not send them.
+    # Size bounds and quantized exclusion only mean something for models;
+    # datasets must not send them.
     if kind == "models":
         params["min_param_count"] = min_param_count
         params["max_param_count"] = max_param_count
+        if exclude_quantized:
+            params["exclude_quantized"] = True
     return cast(list[dict[str, Any]], _get(f"/search/{kind}", params)["results"])
 
 

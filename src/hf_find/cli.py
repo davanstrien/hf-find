@@ -41,8 +41,8 @@ _EPILOG = (
     "  hf find similar biglam/hmd_newspapers   (auto-detects dataset vs model)\n\n"
     "  hf find trending datasets --format json   (one JSON object for scripts)\n\n"
     "Filters (datasets, models and similar): --task, --license, --language, --modified-since, "
-    "--min-likes, --min-downloads; models also take --min-params/--max-params (2B / 500M); "
-    "trending takes --min-likes/--min-downloads. "
+    "--min-likes, --min-downloads; models also take --min-params/--max-params (2B / 500M) and "
+    "--no-quantized; trending takes --min-likes/--min-downloads. "
     "Re-rank with --sort-by similarity|likes|downloads|trending|updated.\n\n"
     "Output: a table in a terminal; TSV when an agent is detected; --format json for a "
     "structured object; --format quiet for bare ids. Data on stdout, hints on stderr."
@@ -548,6 +548,13 @@ def models(
     license: LicenseOpt = None,
     language: LanguageOpt = None,
     modified_since: ModifiedSinceOpt = None,
+    no_quantized: Annotated[
+        bool,
+        typer.Option(
+            "--no-quantized",
+            help="Exclude quantized mirrors (GGUF/MLX/AWQ/GPTQ/FP8); fine-tunes stay included.",
+        ),
+    ] = False,
     format: FormatOpt = OutputFormat.auto,
 ) -> None:
     """Semantic search over models."""
@@ -582,11 +589,12 @@ def models(
             license=license,
             language=language,
             modified_after=modified_after,
+            exclude_quantized=no_quantized,
         )
     except SearchError as e:
         _fail(e)
     _emit(items, "models", query=query)
-    used = any(
+    used = no_quantized or any(
         f is not None
         for f in (sort_by, min_likes, min_downloads, min_pc, max_pc, task, license, language, modified_after)
     )

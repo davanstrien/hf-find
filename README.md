@@ -48,6 +48,7 @@ hf find status                              # backend health + index freshness
 | `--sort-by similarity\|likes\|downloads\|trending\|updated` | `datasets`, `models`, `similar` | Re-rank the matches. Default `similarity`. |
 | `--min-likes`, `--min-downloads` | `datasets`, `models`, `similar`, `trending` | Quality floor; `--min-downloads 100` cuts most abandoned repos. |
 | `--min-params`, `--max-params` | `models` | Accepts `500M`, `1.5B`, `2B`, or a plain int. |
+| `--no-quantized` | `models` | Drop quantized mirrors (GGUF/MLX/AWQ/GPTQ/FP8). Quantized copies are already demoted by default unless the query asks for GGUF/MLX/etc., and fine-tunes are never penalized — this drops them entirely. |
 | `--task` | `datasets`, `models`, `similar` | Exact pipeline tag, e.g. `image-segmentation`, `text-generation`. |
 | `--license` | `datasets`, `models`, `similar` | Case-insensitive, e.g. `apache-2.0` or `Apache-2.0`. |
 | `--language` | `datasets`, `models`, `similar` | Exact language tag, e.g. `en`. Datasets only in practice — model cards rarely set it. |
