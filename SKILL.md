@@ -27,8 +27,9 @@ hf find trending [datasets|models]
 hf find status             # backend health + index freshness
 ```
 
-`-k N` sets the result count on every command, `1`–`100` (the backend caps at 100); invalid input
-fails fast client-side with a remedy. `similar` takes `--type dataset|model` to skip auto-detection.
+`-k N` sets the result count on `datasets`, `models`, `similar`, and `trending` (not `status`),
+`1`–`100` (the backend caps at 100); invalid input fails fast client-side with a remedy. `similar`
+takes `--type dataset|model` to skip auto-detection.
 
 ## Filters — use these, they do most of the work
 

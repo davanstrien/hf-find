@@ -106,7 +106,7 @@ Hints go to stderr and point at **existing commands** the caller can run next �
 - when fewer than `-k` results come back → a short-result-set warning (filters and near-duplicate collapse both shrink result sets)
 - the bulk/offline DuckDB pointer below is only shown for weak matches or bulk searches (`-k >= 20`), so an ordinary search stays at a few lines
 - after `similar` → the text-search variant and the card view
-- after `trending` → `explore: hf find similar <top-id>`; when empty, a pointer to `hf find status` (stale index?) and `hf datasets ls --sort trending` (live Hub trending)
+- after `trending` → `explore: hf find similar <top-id>`; when empty, a pointer to `hf find status` (stale index?) and `hf datasets ls --sort trending_score` (live Hub trending)
 - after `status` → a warning when the last data refresh (or index timestamp) is more than 7 days old
 
 ### Errors carry their remedy
@@ -147,4 +147,4 @@ Default: `https://davanstrien-hub-search-api.hf.space`. Override with `HF_FIND_U
 
 - Depends on `huggingface_hub`'s CLI output sink (`huggingface_hub.cli._output`), a **private API**, for agent detection and stderr styling — same approach as `hf-ds` / `hf-jobsx`. Loosely pinned (`>=1.20`); pin exactly if the sink API shifts.
 - Automated offline test suite (`pytest`, with the HTTP client mocked/stubbed), plus `ruff check`, `ruff format --check`, and `ty check`, run in CI on Python 3.10 and 3.13 (`.github/workflows/ci.yml`).
-- `eval/` holds a small offline-queryable evaluation set (`uv run eval/run_eval.py`) for regression triage — see its docstring for what it can and cannot measure.
+- `eval/` holds a small evaluation set for regression triage. `uv run eval/run_eval.py` runs live HTTP queries against the backend (unlike the offline `pytest` suite), so it needs a reachable backend — see its docstring for what it can and cannot measure.

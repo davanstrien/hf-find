@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import re
 import shutil
 import sys
 from typing import Annotated, Any, NoReturn
@@ -309,19 +310,55 @@ def _parse_iso_date(value: Any) -> datetime.date | None:
         return None
 
 
+_WEEK_DATE_RE = re.compile(r"^\d{4}-?W\d{2}")
+_DATE_ONLY_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d{8})$")
+
+
+def _invalid_modified_since(value: str) -> NoReturn:
+    _fail(
+        SearchError(
+            f"--modified-since: '{value}' is not an ISO date",
+            "use an ISO date, e.g. --modified-since 2026-01-01",
+        )
+    )
+
+
 def _validate_modified_since(value: str | None) -> str | None:
-    """Accept only an ISO-8601 date or datetime; the backend compares lexically."""
+    """Normalize --modified-since to canonical UTC ISO; the backend compares lexically.
+
+    The backend checks ``last_modified >= ?`` against UTC stamps of the form
+    ``YYYY-MM-DDTHH:MM:SSZ``, so compact dates (``20260101``) and offset datetimes
+    must be canonicalized before they are forwarded.
+    """
     if value is None:
         return None
     text = value.strip()
-    if _parse_iso_date(text) is None:
+    if _WEEK_DATE_RE.match(text):
         _fail(
             SearchError(
-                f"--modified-since: '{value}' is not an ISO date",
-                "use an ISO date, e.g. --modified-since 2026-01-01",
+                f"--modified-since: '{value}' is an ISO week date, which is not supported",
+                "use a calendar date, e.g. --modified-since 2026-01-01",
             )
         )
-    return text
+    if _DATE_ONLY_RE.match(text):
+        try:
+            if len(text) == 8:
+                parsed_date = datetime.date(int(text[:4]), int(text[4:6]), int(text[6:]))
+            else:
+                parsed_date = datetime.date.fromisoformat(text)
+        except ValueError:
+            _invalid_modified_since(value)
+        return parsed_date.isoformat()
+    iso = f"{text[:-1]}+00:00" if text.endswith(("Z", "z")) else text
+    try:
+        parsed_dt = datetime.datetime.fromisoformat(iso)
+    except ValueError:
+        _invalid_modified_since(value)
+    if parsed_dt.tzinfo is None:
+        parsed_dt = parsed_dt.replace(tzinfo=datetime.timezone.utc)
+    else:
+        parsed_dt = parsed_dt.astimezone(datetime.timezone.utc)
+    return parsed_dt.replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 _SIZE_FACTORS = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000, "t": 1_000_000_000_000}
@@ -414,7 +451,10 @@ def _search_hints(
         _escape_hatch_hint(kind)
         return
     top = items[0].get(_id_key(kind), "")
-    weak = (items[0].get("similarity") or 0.0) < _WEAK_SIM
+    # Re-ranking (--sort-by likes/downloads/...) can put a lower-similarity hit
+    # first even when another result matches strongly, so judge the whole set.
+    max_sim = max((it.get("similarity") or 0.0) for it in items)
+    weak = max_sim < _WEAK_SIM
     if weak:
         _hint(
             "low similarity — nothing in the index closely matches these terms; "
@@ -658,7 +698,7 @@ def trending(
         _hint(f"explore: hf find similar {items[0].get(_id_key(kind), '')}")
     else:
         _hint("nothing trending in the index — it may be stale; check: hf find status")
-        _hint(f"or see live Hub trending: hf {kind} ls --sort trending")
+        _hint(f"or see live Hub trending: hf {kind} ls --sort trending_score")
 
 
 # Days after which the index's own refresh stamp counts as stale.
@@ -674,7 +714,7 @@ def _status_hints(info: dict[str, Any]) -> None:
         refreshed = _parse_iso_date(info.get("index_last_modified"))
     if refreshed is None:
         return
-    age_days = (datetime.date.today() - refreshed).days
+    age_days = (datetime.datetime.now(datetime.timezone.utc).date() - refreshed).days
     if age_days > _STALE_AFTER_DAYS:
         _hint(
             f"data is {age_days} days old (last refresh {refreshed.isoformat()}) — "

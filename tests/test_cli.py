@@ -94,6 +94,11 @@ def strip_ansi(text: str) -> str:
     return ANSI_RE.sub("", text)
 
 
+def utc_today() -> datetime.date:
+    """Today's date in UTC — mirrors the staleness math in ``cli._status_hints``."""
+    return datetime.datetime.now(datetime.timezone.utc).date()
+
+
 class Stub:
     """In-memory stand-in for ``hf_find.client`` that records every call."""
 
@@ -101,7 +106,7 @@ class Stub:
         self.search_items = list(DATASET_ITEMS)
         self.similarity_items = list(DATASET_ITEMS)
         self.trending_items = list(DATASET_ITEMS)
-        self.health_info: dict[str, Any] = dict(FRESH_HEALTH, last_refresh_date=datetime.date.today().isoformat())
+        self.health_info: dict[str, Any] = dict(FRESH_HEALTH, last_refresh_date=utc_today().isoformat())
         self.lookup_result: str | None = "dataset"
         self.search_error: SearchError | None = None
         self.lookup_error: SearchError | None = None
@@ -316,7 +321,7 @@ def test_every_command_renders_in_every_format(
 
 
 def test_status_renders_in_every_format(stub: Stub) -> None:
-    stub.health_info = dict(FRESH_HEALTH, last_refresh_date=datetime.date.today().isoformat())
+    stub.health_info = dict(FRESH_HEALTH, last_refresh_date=utc_today().isoformat())
     for fmt in ("human", "agent", "json"):
         result = run("status", "--format", fmt)
         assert result.exit_code == 0
@@ -426,6 +431,33 @@ def test_modified_since_accepts_iso_datetime_with_z(stub: Stub) -> None:
     result = run("datasets", "q", "--modified-since", "2026-01-01T12:30:00Z", "--format", "json")
     assert result.exit_code == 0
     assert stub.calls_to("search")[-1][2]["modified_after"] == "2026-01-01T12:30:00Z"
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ("2026-01-01", "2026-01-01"),
+        ("20260101", "2026-01-01"),
+        ("2026-01-01T12:00:00", "2026-01-01T12:00:00Z"),
+        ("2026-01-01T12:30:00Z", "2026-01-01T12:30:00Z"),
+        ("2026-01-01T01:00:00+02:00", "2025-12-31T23:00:00Z"),
+    ],
+)
+def test_modified_since_normalizes_to_canonical_utc_iso(stub: Stub, value: str, expected: str) -> None:
+    result = run("datasets", "q", "--modified-since", value, "--format", "json")
+    assert result.exit_code == 0
+    assert stub.calls_to("search")[-1][2]["modified_after"] == expected
+
+
+@pytest.mark.parametrize("value", ["2026-W01-1", "2026W011"])
+def test_modified_since_rejects_week_dates(stub: Stub, value: str) -> None:
+    result = run("datasets", "q", "--modified-since", value)
+    assert result.exit_code == 1
+    assert result.stdout == ""
+    stderr = strip_ansi(result.stderr)
+    assert f"Error: --modified-since: '{value}' is an ISO week date, which is not supported" in stderr
+    assert "Hint: use a calendar date, e.g. --modified-since 2026-01-01" in stderr
+    assert stub.calls == []
 
 
 def test_similar_forwards_sort_and_floor_filters(stub: Stub) -> None:
@@ -674,6 +706,17 @@ def test_low_similarity_warning_and_narrow_suppression(stub: Stub) -> None:
     assert "narrow:" not in stderr
 
 
+def test_no_low_similarity_warning_when_a_later_result_matches(stub: Stub) -> None:
+    # Re-ranking can put a lower-similarity hit first; the set still has a strong match.
+    stub.search_items = [
+        dict(DATASET_ITEMS[0], similarity=0.65),
+        dict(DATASET_ITEMS[1], similarity=0.90),
+    ]
+    result = run("datasets", "q", "--sort-by", "likes", "-k", "2", "--format", "agent")
+    assert result.exit_code == 0
+    assert "low similarity" not in strip_ansi(result.stderr)
+
+
 def test_low_similarity_threshold_is_strictly_below_070(stub: Stub) -> None:
     stub.search_items = [dict(DATASET_ITEMS[0], similarity=0.70)]
     assert "low similarity" not in strip_ansi(run("datasets", "q", "-k", "1", "--format", "agent").stderr)
@@ -757,7 +800,7 @@ def test_trending_empty_hints_point_at_status_and_live_hub(stub: Stub, kind: str
     assert result.exit_code == 0
     stderr = strip_ansi(result.stderr)
     assert "Hint: nothing trending in the index — it may be stale; check: hf find status" in stderr
-    assert f"Hint: or see live Hub trending: hf {kind} ls --sort trending" in stderr
+    assert f"Hint: or see live Hub trending: hf {kind} ls --sort trending_score" in stderr
 
 
 def test_trending_empty_keeps_machine_modes_silent(stub: Stub) -> None:
@@ -771,7 +814,7 @@ def test_trending_empty_keeps_machine_modes_silent(stub: Stub) -> None:
 # status
 # --------------------------------------------------------------------------- #
 def test_status_human_shows_counts_and_fresh_refresh_date(stub: Stub) -> None:
-    today = datetime.date.today().isoformat()
+    today = utc_today().isoformat()
     stub.health_info = dict(FRESH_HEALTH, last_refresh_date=today)
     result = run("status", "--format", "human")
     assert result.exit_code == 0
@@ -786,7 +829,7 @@ def test_status_human_shows_counts_and_fresh_refresh_date(stub: Stub) -> None:
 
 
 def test_status_warns_when_refresh_date_is_stale(stub: Stub) -> None:
-    old = datetime.date.today() - datetime.timedelta(days=10)
+    old = utc_today() - datetime.timedelta(days=10)
     stub.health_info = dict(FRESH_HEALTH, last_refresh_date=old.isoformat())
     result = run("status", "--format", "agent")
     assert result.exit_code == 0
@@ -818,7 +861,7 @@ def test_status_handles_missing_or_unparseable_dates(stub: Stub, date_value: Any
 
 
 def test_status_not_ready_hint(stub: Stub) -> None:
-    stub.health_info = dict(FRESH_HEALTH, ready=False, last_refresh_date=datetime.date.today().isoformat())
+    stub.health_info = dict(FRESH_HEALTH, ready=False, last_refresh_date=utc_today().isoformat())
     result = run("status", "--format", "human")
     assert result.exit_code == 0
     assert "[NOT ready]" in result.stdout
@@ -908,14 +951,15 @@ def test_merged_streams_put_rows_before_hints(local_backend: str, fmt: str) -> N
     env["HF_FIND_URL"] = local_backend
     proc = subprocess.run(
         [sys.executable, "-m", "hf_find.cli", "datasets", "medieval manuscripts", "-k", "2", "--format", fmt],
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         text=True,
         env=env,
         cwd=Path(__file__).resolve().parents[1],
         timeout=60,
     )
-    assert proc.returncode == 0, proc.stderr
-    merged = strip_ansi(proc.stdout + proc.stderr)
+    assert proc.returncode == 0, proc.stdout
+    merged = strip_ansi(proc.stdout)
     lines = [line for line in merged.splitlines() if line.strip()]
     if fmt == "agent":
         assert lines[0].startswith("dataset_id\tsimilarity\tlikes\tdownloads\tlicense\ttask\tsummary")

@@ -99,13 +99,27 @@ def summarise(results: list[dict[str, Any]]) -> dict[str, Any]:
 def verify(results: list[dict[str, Any]]) -> int:
     """Confirm every expected id is actually in the index."""
     missing: list[tuple[str, str]] = []
+    errors: list[str] = []
     for q in load_queries():
         for repo in q.get("expect", []):
             try:
-                client.lookup(repo)
+                resolved = client.lookup(repo)
             except client.SearchError as e:
                 if e.not_found:
                     missing.append((q["id"], repo))
+                else:
+                    errors.append(f"{q['id']}: {repo}: {e.message}")
+                continue
+            if resolved is None:
+                errors.append(
+                    f"{q['id']}: {repo}: lookup returned no type — "
+                    "the backend has no /lookup route (older deployment), so expected ids cannot be verified"
+                )
+    if errors:
+        print("VERIFY FAILED — expected ids could not be checked against the index:")
+        for err in errors:
+            print(f"  {err}")
+        return 1
     if missing:
         print("EXPECTED IDS NOT IN INDEX (these cap recall at < 1.0):")
         for qid, repo in missing:
