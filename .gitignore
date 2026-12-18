@@ -5,3 +5,5 @@ dist/
 build/
 *.egg-info/
 .ruff_cache/
+
+.DS_Store

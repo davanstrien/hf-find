@@ -1,8 +1,9 @@
 [project]
 name = "hf-find"
-version = "0.0.1"
+version = "0.1.0"
 description = "hf CLI extension: semantic search over Hub datasets & models, with agent-friendly output."
 readme = "README.md"
+license = "Apache-2.0"
 requires-python = ">=3.10"
 dependencies = [
     "httpx>=0.27",
@@ -25,5 +26,15 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/hf_find"]
 
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6", "ty>=1.0"]
+
 [tool.ruff]
 line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ty.environment]
+python-version = "3.10"

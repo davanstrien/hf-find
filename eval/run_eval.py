@@ -91,12 +91,8 @@ def summarise(results: list[dict[str, Any]]) -> dict[str, Any]:
         "queries_with_zero_hits": sum(1 for r in scored if not r["hits"]),
         "n_scored": len(scored),
         # Fraction of all returned slots spent on repos nobody has downloaded.
-        "zero_download_rate": (
-            sum(r["zero_download_slots"] for r in results) / total_slots if total_slots else 0.0
-        ),
-        "short_result_sets": [
-            r["id"] for r in results if r["n_returned"] < r["k"]
-        ],
+        "zero_download_rate": (sum(r["zero_download_slots"] for r in results) / total_slots if total_slots else 0.0),
+        "short_result_sets": [r["id"] for r in results if r["n_returned"] < r["k"]],
     }
 
 
