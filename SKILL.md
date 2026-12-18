@@ -42,8 +42,10 @@ Available on `datasets`, `models` and `similar`:
 - `--min-likes`, `--min-downloads` — quality floor; `--min-downloads 100` cuts most abandoned repos
 - `--sort-by likes|downloads|trending|updated` — re-rank the matches (default: semantic similarity)
 
-Models also take `--min-params` / `--max-params`, accepting `2B`, `500M` or a plain int. `trending`
-takes `--min-likes` / `--min-downloads`.
+Models also take `--min-params` / `--max-params`, accepting `2B`, `500M` or a plain int, and
+`--no-quantized`, which drops quantized mirrors (GGUF/MLX/AWQ/GPTQ/FP8) entirely. Quantized copies
+are already demoted by default unless the query asks for GGUF/MLX/etc., and fine-tunes are never
+penalized. `trending` takes `--min-likes` / `--min-downloads`.
 
 ```bash
 hf find datasets "aerial segmentation" --task image-segmentation --min-downloads 100

@@ -152,6 +152,24 @@ def test_search_models_omits_unset_param_bounds(monkeypatch: pytest.MonkeyPatch)
     assert backend.last["params"] == {"query": "q", "k": 10}
 
 
+def test_search_models_sends_exclude_quantized_when_requested(monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = json_backend(monkeypatch, {"results": []})
+    client.search("models", "Qwen3.8", exclude_quantized=True)
+    assert backend.last["params"]["exclude_quantized"] is True
+
+
+def test_search_models_omits_exclude_quantized_when_false(monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = json_backend(monkeypatch, {"results": []})
+    client.search("models", "Qwen3.8", exclude_quantized=False)
+    assert "exclude_quantized" not in backend.last["params"]
+
+
+def test_search_datasets_never_sends_exclude_quantized(monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = json_backend(monkeypatch, {"results": []})
+    client.search("datasets", "q", exclude_quantized=True)
+    assert "exclude_quantized" not in backend.last["params"]
+
+
 # --------------------------------------------------------------------------- #
 # similarity()
 # --------------------------------------------------------------------------- #

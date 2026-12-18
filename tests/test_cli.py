@@ -414,6 +414,24 @@ def test_models_forwards_param_bounds_and_normalizes_license(stub: Stub) -> None
     assert kwargs["license"] == "apache-2.0"
 
 
+def test_models_forwards_no_quantized_and_marks_a_filter_used(stub: Stub) -> None:
+    stub.search_items = list(MODEL_ITEMS)
+    result = run("models", "Qwen3.8", "--no-quantized", "-k", "2", "--format", "agent")
+    assert result.exit_code == 0
+    (_, args, kwargs) = stub.calls_to("search")[-1]
+    assert args == ("models", "Qwen3.8")
+    assert kwargs["exclude_quantized"] is True
+    # --no-quantized counts as a filter, so the unfiltered-search narrow hint stays suppressed.
+    assert "narrow:" not in strip_ansi(result.stderr)
+
+
+def test_models_defaults_to_not_excluding_quantized(stub: Stub) -> None:
+    stub.search_items = list(MODEL_ITEMS)
+    result = run("models", "Qwen3.8", "--format", "json")
+    assert result.exit_code == 0
+    assert stub.calls_to("search")[-1][2]["exclude_quantized"] is False
+
+
 def test_models_accepts_equal_param_bounds(stub: Stub) -> None:
     stub.search_items = list(MODEL_ITEMS)
     result = run("models", "OCR", "--min-params", "2B", "--max-params", "2000000000", "--format", "json")
