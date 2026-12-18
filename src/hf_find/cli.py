@@ -13,10 +13,11 @@ rest of the ``hf`` CLI. (That sink is a private API — see README for the pin.)
 
 from __future__ import annotations
 
+import datetime
 import json
 import shutil
 import sys
-from typing import Annotated, Any, Optional
+from typing import Annotated, Any, NoReturn
 
 import typer
 
@@ -39,8 +40,9 @@ _EPILOG = (
     "  hf find similar biglam/hmd_newspapers   (auto-detects dataset vs model)\n\n"
     "  hf find trending datasets --format json   (one JSON object for scripts)\n\n"
     "Filters (datasets, models and similar): --task, --license, --language, --modified-since, "
-    "--min-likes, --min-downloads; models also take --min-params/--max-params (2B / 500M). "
-    "Re-rank with --sort-by likes|downloads.\n\n"
+    "--min-likes, --min-downloads; models also take --min-params/--max-params (2B / 500M); "
+    "trending takes --min-likes/--min-downloads. "
+    "Re-rank with --sort-by similarity|likes|downloads|trending|updated.\n\n"
     "Output: a table in a terminal; TSV when an agent is detected; --format json for a "
     "structured object; --format quiet for bare ids. Data on stdout, hints on stderr."
 )
@@ -72,20 +74,32 @@ FormatOpt = Annotated[
 
 # Metadata filters — exact-match on the card fields, shared across commands.
 TaskOpt = Annotated[
-    Optional[str],
+    str | None,
     typer.Option("--task", help="Filter by task/pipeline tag (exact match, e.g. text-generation)."),
 ]
 LicenseOpt = Annotated[
-    Optional[str],
-    typer.Option("--license", help="Filter by license (exact match, e.g. apache-2.0)."),
+    str | None,
+    typer.Option("--license", help="Filter by license (exact match, e.g. apache-2.0). Case-insensitive."),
 ]
 LanguageOpt = Annotated[
-    Optional[str],
+    str | None,
     typer.Option("--language", help="Filter by language tag (exact match, e.g. en). Datasets only in practice."),
 ]
 ModifiedSinceOpt = Annotated[
-    Optional[str],
+    str | None,
     typer.Option("--modified-since", help="Only repos modified on/after this ISO date (e.g. 2026-01-01)."),
+]
+SortByOpt = Annotated[
+    str | None,
+    typer.Option("--sort-by", help="Re-rank results: similarity, likes, downloads, trending, or updated."),
+]
+MinLikesOpt = Annotated[
+    int | None,
+    typer.Option("--min-likes", help="Only repos with at least this many likes (>= 0)."),
+]
+MinDownloadsOpt = Annotated[
+    int | None,
+    typer.Option("--min-downloads", help="Only repos with at least this many downloads (>= 0)."),
 ]
 
 # The public corpus behind the backend — surfaced as a bulk/offline escape hatch.
@@ -99,7 +113,7 @@ def _id_key(kind: str) -> str:
     return "dataset_id" if kind == "datasets" else "model_id"
 
 
-def _fmt_count(n: Optional[int]) -> str:
+def _fmt_count(n: int | None) -> str:
     """Human-friendly integer (12 400 -> '12.4k')."""
     if n is None:
         return "-"
@@ -111,7 +125,7 @@ def _fmt_count(n: Optional[int]) -> str:
     return str(n)
 
 
-def _fmt_meta(value: Optional[str]) -> str:
+def _fmt_meta(value: str | None) -> str:
     """First value of a comma-joined card field, with a count of any extras.
 
     `task` and `language` are multi-value in the source cards ('image-segmentation,
@@ -155,16 +169,12 @@ def _human_table(items: list[dict[str, Any]], kind: str) -> str:
 
     # Budget the summary column against the terminal width.
     term_width = shutil.get_terminal_size((100, 20)).columns
-    fixed_widths = [
-        max(len(h), *(len(r[i]) for r in fixed_rows))
-        for i, h in enumerate(headers[:-1])
-    ]
+    fixed_widths = [max(len(h), *(len(r[i]) for r in fixed_rows)) for i, h in enumerate(headers[:-1])]
     gaps = len(headers) - 1  # tabulate joins columns with single spaces
     summary_budget = max(24, term_width - sum(fixed_widths) - gaps)
 
-    rows = [
-        fixed + [_truncate(summary, summary_budget)]
-        for fixed, summary in zip(fixed_rows, summaries)
+    rows: list[list[str | int]] = [
+        [*fixed, _truncate(summary, summary_budget)] for fixed, summary in zip(fixed_rows, summaries, strict=True)
     ]
     aligns = {"SIM": "right", "LIKES": "right", "DLOADS": "right", "PARAMS": "right"}
     return tabulate(rows, headers=headers, alignments=aligns)
@@ -210,6 +220,9 @@ def _emit(items: list[dict[str, Any]], kind: str, **envelope: Any) -> None:
                 print(it.get(_id_key(kind), ""))
         case _:  # agent (and any other non-human mode): native TSV, no truncation
             out.table(items, headers=_agent_headers(kind))
+    # Flush so result rows always precede the stderr hints that follow, even
+    # when a caller merges the two streams (`2>&1`).
+    sys.stdout.flush()
 
 
 def _hint(message: str) -> None:
@@ -223,7 +236,7 @@ def _hint(message: str) -> None:
         out.hint(message)
 
 
-def _fail(err: SearchError) -> None:
+def _fail(err: SearchError) -> NoReturn:
     out.error(err.message)
     if err.remedy:
         _hint(err.remedy)
@@ -248,10 +261,73 @@ def _validate_k(k: int, flag: str = "-k") -> None:
         _fail(SearchError(f"{flag} must be between 1 and {_MAX_K} (got {k})", f"pass a count in range, e.g. {flag} 10"))
 
 
+_VALID_SORT_BY = ("similarity", "likes", "downloads", "trending", "updated")
+
+
+def _validate_sort_by(sort_by: str | None) -> str | None:
+    """Normalize --sort-by to lowercase and fail fast on unsupported values."""
+    if sort_by is None:
+        return None
+    normalized = sort_by.strip().lower()
+    if normalized not in _VALID_SORT_BY:
+        _fail(
+            SearchError(
+                f"--sort-by: '{sort_by}' is not a supported sort",
+                f"use one of: {', '.join(_VALID_SORT_BY)} (e.g. --sort-by downloads)",
+            )
+        )
+    return normalized
+
+
+def _validate_min(value: int | None, flag: str) -> None:
+    """Reject negative quality floors before the backend turns them into a 422."""
+    if value is not None and value < 0:
+        _fail(SearchError(f"{flag} must be >= 0 (got {value})", f"pass a non-negative count, e.g. {flag} 100"))
+
+
+def _normalize_license(license: str | None) -> str | None:
+    """Normalize --license to the lowercase slug the index stores (apache-2.0)."""
+    if license is None:
+        return None
+    return license.strip().lower() or None
+
+
+def _parse_iso_date(value: Any) -> datetime.date | None:
+    """Best-effort ISO-8601 date or datetime prefix -> date; None if unusable."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not text:
+        return None
+    try:
+        return datetime.date.fromisoformat(text)
+    except ValueError:
+        pass
+    try:
+        return datetime.datetime.fromisoformat(text.replace("Z", "+00:00")).date()
+    except ValueError:
+        return None
+
+
+def _validate_modified_since(value: str | None) -> str | None:
+    """Accept only an ISO-8601 date or datetime; the backend compares lexically."""
+    if value is None:
+        return None
+    text = value.strip()
+    if _parse_iso_date(text) is None:
+        _fail(
+            SearchError(
+                f"--modified-since: '{value}' is not an ISO date",
+                "use an ISO date, e.g. --modified-since 2026-01-01",
+            )
+        )
+    return text
+
+
 _SIZE_FACTORS = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000, "t": 1_000_000_000_000}
 
 
-def _parse_count(value: Optional[str], flag: str) -> Optional[int]:
+def _parse_count(value: str | None, flag: str) -> int | None:
     """Parse an int with an optional K/M/B/T suffix: '2B' -> 2_000_000_000.
 
     Plain ints ('2000000000'), decimals with a suffix ('1.5B'), and grouping
@@ -288,10 +364,7 @@ def _escape_hatch_hint(kind: str) -> None:
     """
     cfg = "datasets" if kind == "datasets" else "models"
     _hint(f"bulk/offline? the full corpus is public: hf://datasets/{_CORPUS_REPO}")
-    _hint(
-        f"  e.g. duckdb \"SELECT id, summary FROM "
-        f"'hf://datasets/{_CORPUS_REPO}/{cfg}/part-*.parquet' LIMIT 10\""
-    )
+    _hint(f"  e.g. duckdb \"SELECT id, summary FROM 'hf://datasets/{_CORPUS_REPO}/{cfg}/part-*.parquet' LIMIT 10\"")
 
 
 # Below this cosine the result set is topically unrelated rather than merely
@@ -299,7 +372,7 @@ def _escape_hatch_hint(kind: str) -> None:
 _WEAK_SIM = 0.70
 
 
-def _modal(items: list[dict[str, Any]], field: str) -> Optional[str]:
+def _modal(items: list[dict[str, Any]], field: str) -> str | None:
     """Most common single value of a card field across a result set."""
     counts: dict[str, int] = {}
     for it in items:
@@ -334,7 +407,7 @@ def _search_hints(
     kind: str,
     *,
     used_filters: bool = False,
-    requested: Optional[int] = None,
+    requested: int | None = None,
 ) -> None:
     if not items:
         _hint("no matches — try broader terms or drop --min-likes/--min-downloads filters")
@@ -380,9 +453,9 @@ def _similar_hints(items: list[dict[str, Any]], kind: str) -> None:
 def datasets(
     query: Annotated[str, typer.Argument(help="Free-text query.")],
     k: Annotated[int, typer.Option("-k", "--k", help="Number of results (1-100).")] = 10,
-    sort_by: Annotated[Optional[str], typer.Option("--sort-by", help="Re-rank by 'likes' or 'downloads'.")] = None,
-    min_likes: Annotated[Optional[int], typer.Option("--min-likes")] = None,
-    min_downloads: Annotated[Optional[int], typer.Option("--min-downloads")] = None,
+    sort_by: SortByOpt = None,
+    min_likes: MinLikesOpt = None,
+    min_downloads: MinDownloadsOpt = None,
     task: TaskOpt = None,
     license: LicenseOpt = None,
     language: LanguageOpt = None,
@@ -393,15 +466,28 @@ def datasets(
     out.set_mode(format)
     _validate_query(query)
     _validate_k(k)
+    sort_by = _validate_sort_by(sort_by)
+    _validate_min(min_likes, "--min-likes")
+    _validate_min(min_downloads, "--min-downloads")
+    license = _normalize_license(license)
+    modified_after = _validate_modified_since(modified_since)
     try:
         items = client.search(
-            "datasets", query, k=k, sort_by=sort_by, min_likes=min_likes, min_downloads=min_downloads,
-            task=task, license=license, language=language, modified_after=modified_since,
+            "datasets",
+            query,
+            k=k,
+            sort_by=sort_by,
+            min_likes=min_likes,
+            min_downloads=min_downloads,
+            task=task,
+            license=license,
+            language=language,
+            modified_after=modified_after,
         )
     except SearchError as e:
         _fail(e)
     _emit(items, "datasets", query=query)
-    used = any(f is not None for f in (sort_by, min_likes, min_downloads, task, license, language, modified_since))
+    used = any(f is not None for f in (sort_by, min_likes, min_downloads, task, license, language, modified_after))
     _search_hints(items, "datasets", used_filters=used, requested=k)
 
 
@@ -409,14 +495,14 @@ def datasets(
 def models(
     query: Annotated[str, typer.Argument(help="Free-text query.")],
     k: Annotated[int, typer.Option("-k", "--k", help="Number of results (1-100).")] = 10,
-    sort_by: Annotated[Optional[str], typer.Option("--sort-by", help="Re-rank by 'likes' or 'downloads'.")] = None,
-    min_likes: Annotated[Optional[int], typer.Option("--min-likes")] = None,
-    min_downloads: Annotated[Optional[int], typer.Option("--min-downloads")] = None,
+    sort_by: SortByOpt = None,
+    min_likes: MinLikesOpt = None,
+    min_downloads: MinDownloadsOpt = None,
     min_params: Annotated[
-        Optional[str], typer.Option("--min-params", help="Minimum params, e.g. 100M, 1.5B, or 2000000000.")
+        str | None, typer.Option("--min-params", help="Minimum params, e.g. 100M, 1.5B, or 2000000000.")
     ] = None,
     max_params: Annotated[
-        Optional[str], typer.Option("--max-params", help="Maximum params, e.g. 2B, 500M, or 2000000000.")
+        str | None, typer.Option("--max-params", help="Maximum params, e.g. 2B, 500M, or 2000000000.")
     ] = None,
     task: TaskOpt = None,
     license: LicenseOpt = None,
@@ -428,8 +514,20 @@ def models(
     out.set_mode(format)
     _validate_query(query)
     _validate_k(k)
+    sort_by = _validate_sort_by(sort_by)
+    _validate_min(min_likes, "--min-likes")
+    _validate_min(min_downloads, "--min-downloads")
+    license = _normalize_license(license)
+    modified_after = _validate_modified_since(modified_since)
     min_pc = _parse_count(min_params, "--min-params")
     max_pc = _parse_count(max_params, "--max-params")
+    if min_pc is not None and max_pc is not None and min_pc > max_pc:
+        _fail(
+            SearchError(
+                f"--min-params ({min_params}) is greater than --max-params ({max_params})",
+                "swap the bounds or drop one, e.g. --min-params 100M --max-params 2B",
+            )
+        )
     try:
         items = client.search(
             "models",
@@ -443,14 +541,14 @@ def models(
             task=task,
             license=license,
             language=language,
-            modified_after=modified_since,
+            modified_after=modified_after,
         )
     except SearchError as e:
         _fail(e)
     _emit(items, "models", query=query)
     used = any(
         f is not None
-        for f in (sort_by, min_likes, min_downloads, min_pc, max_pc, task, license, language, modified_since)
+        for f in (sort_by, min_likes, min_downloads, min_pc, max_pc, task, license, language, modified_after)
     )
     _search_hints(items, "models", used_filters=used, requested=k)
 
@@ -458,8 +556,11 @@ def models(
 @app.command()
 def similar(
     repo_id: Annotated[str, typer.Argument(help="Dataset or model id, e.g. 'org/name'.")],
-    type: Annotated[Optional[str], typer.Option("--type", help="'dataset' or 'model'. Default: auto-detect.")] = None,
+    type: Annotated[str | None, typer.Option("--type", help="'dataset' or 'model'. Default: auto-detect.")] = None,
     k: Annotated[int, typer.Option("-k", "--k", help="Number of results (1-100).")] = 10,
+    sort_by: SortByOpt = None,
+    min_likes: MinLikesOpt = None,
+    min_downloads: MinDownloadsOpt = None,
     task: TaskOpt = None,
     license: LicenseOpt = None,
     language: LanguageOpt = None,
@@ -469,9 +570,22 @@ def similar(
     """Find datasets or models similar to a given repo (auto-detects the type)."""
     out.set_mode(format)
     _validate_k(k)
+    sort_by = _validate_sort_by(sort_by)
+    _validate_min(min_likes, "--min-likes")
+    _validate_min(min_downloads, "--min-downloads")
+    license = _normalize_license(license)
+    modified_after = _validate_modified_since(modified_since)
 
-    if (type or "").lower() in ("dataset", "model"):
-        order = {"dataset": ["datasets"], "model": ["models"]}[type.lower()]
+    if type is not None:
+        requested = type.strip().lower()
+        if requested not in ("dataset", "model"):
+            _fail(
+                SearchError(
+                    f"--type: '{type}' is not a repo type",
+                    "use --type dataset or --type model",
+                )
+            )
+        order = ["datasets"] if requested == "dataset" else ["models"]
     else:
         # One /lookup call resolves the type instead of probing both routes. If
         # the route is absent (older backend), fall back to the try-both probe.
@@ -479,13 +593,28 @@ def similar(
             resolved = client.lookup(repo_id)
         except SearchError as e:
             _fail(e)  # genuine not-in-index (not_found) or connectivity — surface it
-        order = {"dataset": ["datasets"], "model": ["models"]}.get(resolved, ["datasets", "models"])
+        if resolved == "dataset":
+            order = ["datasets"]
+        elif resolved == "model":
+            order = ["models"]
+        else:
+            order = ["datasets", "models"]
 
     last: SearchError | None = None
     for kind in order:
         try:
-            items = client.similarity(kind, repo_id, k=k, task=task, license=license,
-                                      language=language, modified_after=modified_since)
+            items = client.similarity(
+                kind,
+                repo_id,
+                k=k,
+                sort_by=sort_by,
+                min_likes=min_likes,
+                min_downloads=min_downloads,
+                task=task,
+                license=license,
+                language=language,
+                modified_after=modified_after,
+            )
             _emit(items, kind, repo_id=repo_id)
             _similar_hints(items, kind)
             return
@@ -509,6 +638,8 @@ def trending(
     kind: Annotated[str, typer.Argument(help="'datasets' or 'models'.")] = "datasets",
     # -k is the unified count flag across commands; -n/--limit kept as compat aliases.
     limit: Annotated[int, typer.Option("-k", "--limit", "-n", help="Number of results (1-100).")] = 10,
+    min_likes: MinLikesOpt = None,
+    min_downloads: MinDownloadsOpt = None,
     format: FormatOpt = OutputFormat.auto,
 ) -> None:
     """Show trending datasets or models."""
@@ -516,14 +647,39 @@ def trending(
     if kind not in ("datasets", "models"):
         _fail(SearchError(f"unknown kind '{kind}'", "use 'datasets' or 'models': hf find trending datasets"))
     _validate_k(limit)
+    _validate_min(min_likes, "--min-likes")
+    _validate_min(min_downloads, "--min-downloads")
     try:
-        items = client.trending(kind, limit=limit)
+        items = client.trending(kind, limit=limit, min_likes=min_likes, min_downloads=min_downloads)
     except SearchError as e:
         _fail(e)
     _emit(items, kind)
     if items:
         _hint(f"explore: hf find similar {items[0].get(_id_key(kind), '')}")
+    else:
+        _hint("nothing trending in the index — it may be stale; check: hf find status")
+        _hint(f"or see live Hub trending: hf {kind} ls --sort trending")
 
+
+# Days after which the index's own refresh stamp counts as stale.
+_STALE_AFTER_DAYS = 7
+
+
+def _status_hints(info: dict[str, Any]) -> None:
+    """Warn (stderr, human/agent only) when the backend or its data looks stale."""
+    if not info.get("ready"):
+        _hint("index not ready — the Space may be booting; retry in ~60s")
+    refreshed = _parse_iso_date(info.get("last_refresh_date"))
+    if refreshed is None:
+        refreshed = _parse_iso_date(info.get("index_last_modified"))
+    if refreshed is None:
+        return
+    age_days = (datetime.date.today() - refreshed).days
+    if age_days > _STALE_AFTER_DAYS:
+        _hint(
+            f"data is {age_days} days old (last refresh {refreshed.isoformat()}) — "
+            "the daily refresh may have stalled; recent repos may be missing"
+        )
 
 
 @app.command()
@@ -545,12 +701,14 @@ def status(format: FormatOpt = OutputFormat.auto) -> None:
             print(f"  models indexed:   {_fmt_count(counts.get('model_cards'))}")
             print(f"  embedding model:  {info.get('embedding_model')} (dim {info.get('dim')})")
             print(f"  index revision:   {info.get('index_revision')} @ {info.get('index_last_modified')}")
+            if info.get("last_refresh_date"):
+                print(f"  last data refresh: {info.get('last_refresh_date')}")
         case OutputFormat.quiet:
             print("ready" if info.get("ready") else "not-ready")
         case _:
             print(json.dumps(info))
-    if not info.get("ready"):
-        _hint("index not ready — the Space may be booting; retry in ~60s")
+    sys.stdout.flush()
+    _status_hints(info)
 
 
 def main() -> None:

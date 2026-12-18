@@ -8,7 +8,7 @@ No formatting, no CLI concerns — that all lives in ``cli.py``.
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
@@ -34,26 +34,27 @@ class SearchError(Exception):
         self.not_found = not_found
 
 
-# Generous read timeout: the -dev Space is free-tier and can cold-start (~60s).
+# Generous read timeout: the free-tier Space can cold-start (~60s).
 _TIMEOUT = httpx.Timeout(90.0, connect=10.0)
+_TIMEOUT_REMEDY = "the Space is free-tier and may be cold-starting; retry once in ~60s, or check it: hf find status"
+_UNREACHABLE_REMEDY = "check the URL (HF_FIND_URL) or the Space status: hf find status"
+_RETRY_REMEDY = "retry; if it persists, check the Space: hf find status"
+
+
+def _request(url: str, params: dict[str, Any] | None = None) -> httpx.Response:
+    """GET ``url``, mapping transport failures to remedied ``SearchError``s."""
+    try:
+        return httpx.get(url, params=params, timeout=_TIMEOUT)
+    except httpx.TimeoutException as exc:
+        raise SearchError(f"backend timed out after 90s ({base_url()})", _TIMEOUT_REMEDY) from exc
+    except httpx.HTTPError as exc:
+        raise SearchError(f"cannot reach backend at {base_url()} ({exc})", _UNREACHABLE_REMEDY) from exc
 
 
 def _get(path: str, params: dict[str, Any]) -> dict[str, Any]:
     url = f"{base_url()}{path}"
     clean = {k: v for k, v in params.items() if v is not None}
-    try:
-        resp = httpx.get(url, params=clean, timeout=_TIMEOUT)
-    except httpx.TimeoutException as exc:
-        raise SearchError(
-            f"backend timed out after 90s ({base_url()})",
-            "the -dev Space is free-tier and may be cold-starting; retry once in ~60s, "
-            "or check it: hf find status",
-        ) from exc
-    except httpx.HTTPError as exc:
-        raise SearchError(
-            f"cannot reach backend at {base_url()} ({exc})",
-            "check the URL (HF_FIND_URL) or the Space status: hf find status",
-        ) from exc
+    resp = _request(url, clean)
 
     if resp.status_code == 404:
         detail = _detail(resp)
@@ -66,25 +67,29 @@ def _get(path: str, params: dict[str, Any]) -> dict[str, Any]:
         )
     if resp.status_code == 422:
         # Validation error: the request was malformed, so retrying won't help.
-        # Client-side checks catch the common cases (k, params) before we get
-        # here; this is the backstop, and it never says "retry".
+        # Client-side checks catch the common cases (k, params, sort_by) before
+        # we get here; this is the backstop, and it never says "retry".
         raise SearchError(
             "invalid request — the backend rejected an argument",
-            "check the argument values (e.g. -k between 1 and 100, valid --sort-by); this is not a transient error",
+            "check the argument values (e.g. -k 1-100, --min-likes >= 0, valid --sort-by); "
+            "this is not a transient error",
         )
     if resp.status_code >= 400:
         raise SearchError(
             f"backend returned HTTP {resp.status_code}: {_detail(resp) or resp.text[:200]}",
-            "retry; if it persists, check the Space: hf find status",
+            _RETRY_REMEDY,
         )
-    return resp.json()
+    body: dict[str, Any] = resp.json()
+    return body
 
 
 def _detail(resp: httpx.Response) -> str | None:
+    """API error detail from a JSON body, or ``None`` for HTML/non-JSON/odd bodies."""
     try:
-        return resp.json().get("detail")
-    except Exception:
+        detail = resp.json().get("detail")
+    except (ValueError, KeyError, AttributeError):
         return None
+    return detail if isinstance(detail, str) else None
 
 
 def search(
@@ -114,10 +119,11 @@ def search(
         "language": language,
         "modified_after": modified_after,
     }
+    # Size bounds only mean something for models; datasets must not send them.
     if kind == "models":
         params["min_param_count"] = min_param_count
         params["max_param_count"] = max_param_count
-    return _get(f"/search/{kind}", params)["results"]
+    return cast(list[dict[str, Any]], _get(f"/search/{kind}", params)["results"])
 
 
 def similarity(
@@ -125,22 +131,31 @@ def similarity(
     repo_id: str,
     *,
     k: int = 10,
+    sort_by: str | None = None,
+    min_likes: int | None = None,
+    min_downloads: int | None = None,
     task: str | None = None,
     license: str | None = None,
     language: str | None = None,
     modified_after: str | None = None,
 ) -> list[dict[str, Any]]:
-    """Find repos similar to ``repo_id`` (raises ``SearchError`` on 404)."""
+    """Find repos similar to ``repo_id`` (raises ``SearchError`` on 404).
+
+    The backend accepts the same re-rank and quality-floor filters as ``search``.
+    """
     key = "dataset_id" if kind == "datasets" else "model_id"
     params: dict[str, Any] = {
         key: repo_id,
         "k": k,
+        "sort_by": sort_by,
+        "min_likes": min_likes,
+        "min_downloads": min_downloads,
         "task": task,
         "license": license,
         "language": language,
         "modified_after": modified_after,
     }
-    return _get(f"/similarity/{kind}", params)["results"]
+    return cast(list[dict[str, Any]], _get(f"/similarity/{kind}", params)["results"])
 
 
 def lookup(repo_id: str) -> str | None:
@@ -152,43 +167,49 @@ def lookup(repo_id: str) -> str | None:
     exists and reports the id is in neither index.
     """
     url = f"{base_url()}/lookup/{repo_id}"
-    try:
-        resp = httpx.get(url, timeout=_TIMEOUT)
-    except httpx.TimeoutException as exc:
-        raise SearchError(
-            f"backend timed out after 90s ({base_url()})",
-            "the -dev Space is free-tier and may be cold-starting; retry once in ~60s, "
-            "or check it: hf find status",
-        ) from exc
-    except httpx.HTTPError as exc:
-        raise SearchError(
-            f"cannot reach backend at {base_url()} ({exc})",
-            "check the URL (HF_FIND_URL) or the Space status: hf find status",
-        ) from exc
+    resp = _request(url)
 
     if resp.status_code == 200:
-        return resp.json().get("type")
+        body: dict[str, Any] = resp.json()
+        resolved = body.get("type")
+        return resolved if isinstance(resolved, str) else None
     if resp.status_code == 404:
         detail = _detail(resp)
         # Our route's structured "not in either index" — a real miss.
         if detail and "in the index" in detail:
-            raise SearchError(detail, 'check the id, or search for it: hf find datasets "<name>"',
-                              not_found=True)
+            raise SearchError(
+                detail,
+                'check the id, or search for it: hf find datasets "<name>"',
+                not_found=True,
+            )
         # FastAPI's default "Not Found" or an HTML 404: the route isn't there
         # (older backend). Signal fallback rather than a hard error.
         return None
-    # Any other status: reuse the shared error mapping for a consistent message.
+    # Any other error status: same mapping as `_get` for a consistent message.
     if resp.status_code >= 400:
         raise SearchError(
             f"backend returned HTTP {resp.status_code}: {_detail(resp) or resp.text[:200]}",
-            "retry; if it persists, check the Space: hf find status",
+            _RETRY_REMEDY,
         )
     return None
 
 
-def trending(kind: str, *, limit: int = 10) -> list[dict[str, Any]]:
-    return _get(f"/trending/{kind}", {"limit": limit})["results"]
+def trending(
+    kind: str,
+    *,
+    limit: int = 10,
+    min_likes: int | None = None,
+    min_downloads: int | None = None,
+) -> list[dict[str, Any]]:
+    """Trending repos in the index, optionally floored by likes/downloads."""
+    params: dict[str, Any] = {
+        "limit": limit,
+        "min_likes": min_likes,
+        "min_downloads": min_downloads,
+    }
+    return cast(list[dict[str, Any]], _get(f"/trending/{kind}", params)["results"])
 
 
 def health() -> dict[str, Any]:
+    """Backend health payload: readiness, counts, and index freshness."""
     return _get("/health", {})
