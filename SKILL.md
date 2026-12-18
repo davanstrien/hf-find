@@ -27,18 +27,22 @@ hf find trending [datasets|models]
 hf find status             # backend health + index freshness
 ```
 
+`-k N` sets the result count on every command, `1`–`100` (the backend caps at 100); invalid input
+fails fast client-side with a remedy. `similar` takes `--type dataset|model` to skip auto-detection.
+
 ## Filters — use these, they do most of the work
 
 Available on `datasets`, `models` and `similar`:
 
 - `--task` — pipeline/task tag, e.g. `image-segmentation`, `object-detection`, `text-generation`
-- `--license` — e.g. `apache-2.0`, `mit`, `cc-by-4.0`
+- `--license` — e.g. `apache-2.0`, `mit`, `cc-by-4.0` (case-insensitive)
 - `--language` — e.g. `en` (also matches ISO-639-3 equivalents)
 - `--modified-since` — ISO date, e.g. `2026-01-01`
 - `--min-likes`, `--min-downloads` — quality floor; `--min-downloads 100` cuts most abandoned repos
-- `--sort-by likes|downloads` — re-rank the matches
+- `--sort-by likes|downloads|trending|updated` — re-rank the matches (default: semantic similarity)
 
-Models also take `--min-params` / `--max-params`, accepting `2B`, `500M` or a plain int.
+Models also take `--min-params` / `--max-params`, accepting `2B`, `500M` or a plain int. `trending`
+takes `--min-likes` / `--min-downloads`.
 
 ```bash
 hf find datasets "aerial segmentation" --task image-segmentation --min-downloads 100
