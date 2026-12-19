@@ -40,9 +40,9 @@ _EPILOG = (
     '  hf find models "OCR" --min-downloads 100 --sort-by downloads\n\n'
     "  hf find similar biglam/hmd_newspapers   (auto-detects dataset vs model)\n\n"
     "  hf find trending datasets --format json   (one JSON object for scripts)\n\n"
-    "Filters (datasets, models and similar): --task, --license, --language, --modified-since, "
-    "--min-likes, --min-downloads; models also take --min-params/--max-params (2B / 500M) and "
-    "--no-quantized; trending takes --min-likes/--min-downloads. "
+    "Filters (datasets, models and similar): --task, --license, --language, --created-since, "
+    "--modified-since, --min-likes, --min-downloads; models also take --min-params/--max-params "
+    "(2B / 500M) and --no-quantized; trending takes --min-likes/--min-downloads. "
     "Re-rank with --sort-by similarity|likes|downloads|trending|updated.\n\n"
     "Output: a table in a terminal; TSV when an agent is detected; --format json for a "
     "structured object; --format quiet for bare ids. Data on stdout, hints on stderr."
@@ -90,9 +90,13 @@ ModifiedSinceOpt = Annotated[
     str | None,
     typer.Option("--modified-since", help="Only repos modified on/after this ISO date (e.g. 2026-01-01)."),
 ]
+CreatedSinceOpt = Annotated[
+    str | None,
+    typer.Option("--created-since", help="Only repos created on/after this ISO date (e.g. 2026-01-01)."),
+]
 SortByOpt = Annotated[
     str | None,
-    typer.Option("--sort-by", help="Re-rank results: similarity, likes, downloads, trending, or updated."),
+    typer.Option("--sort-by", help="Re-rank results: similarity, likes, downloads, trending, updated, or created."),
 ]
 MinLikesOpt = Annotated[
     int | None,
@@ -192,14 +196,14 @@ def _agent_headers(kind: str) -> list[str]:
 
     Summary goes last because it is free text; the raw API field names are used
     (matching the JSON payload) and floats/ints are emitted unrounded for agents.
-    `license`, `task`, and `last_modified` ride in the result row because an
-    agent otherwise has to spend a `hf models info` call per candidate to check
-    permissions or repo age.
+    `license`, `task`, and `created_at` ride in the result row because an agent
+    otherwise has to spend a `hf models info` call per candidate to check
+    permissions or true release age (`last_modified` also rides in `--format json`).
     """
     headers = [_id_key(kind), "similarity", "likes", "downloads"]
     if kind == "models":
         headers.append("param_count")
-    headers += ["license", "task", "last_modified", "summary"]
+    headers += ["license", "task", "created_at", "summary"]
     return headers
 
 
@@ -263,7 +267,7 @@ def _validate_k(k: int, flag: str = "-k") -> None:
         _fail(SearchError(f"{flag} must be between 1 and {_MAX_K} (got {k})", f"pass a count in range, e.g. {flag} 10"))
 
 
-_VALID_SORT_BY = ("similarity", "likes", "downloads", "trending", "updated")
+_VALID_SORT_BY = ("similarity", "likes", "downloads", "trending", "updated", "created")
 
 
 def _validate_sort_by(sort_by: str | None) -> str | None:
@@ -315,19 +319,19 @@ _WEEK_DATE_RE = re.compile(r"^\d{4}-?W\d{2}")
 _DATE_ONLY_RE = re.compile(r"^(?:\d{4}-\d{2}-\d{2}|\d{8})$")
 
 
-def _invalid_modified_since(value: str) -> NoReturn:
+def _invalid_iso_date(value: str, flag: str) -> NoReturn:
     _fail(
         SearchError(
-            f"--modified-since: '{value}' is not an ISO date",
-            "use an ISO date, e.g. --modified-since 2026-01-01",
+            f"{flag}: '{value}' is not an ISO date",
+            f"use an ISO date, e.g. {flag} 2026-01-01",
         )
     )
 
 
-def _validate_modified_since(value: str | None) -> str | None:
-    """Normalize --modified-since to canonical UTC ISO; the backend compares lexically.
+def _validate_iso_date(value: str | None, flag: str) -> str | None:
+    """Normalize an ISO date option to canonical UTC ISO; the backend compares lexically.
 
-    The backend checks ``last_modified >= ?`` against UTC stamps of the form
+    The backend checks ``<col> >= ?`` against UTC stamps of the form
     ``YYYY-MM-DDTHH:MM:SSZ``, so compact dates (``20260101``) and offset datetimes
     must be canonicalized before they are forwarded.
     """
@@ -337,8 +341,8 @@ def _validate_modified_since(value: str | None) -> str | None:
     if _WEEK_DATE_RE.match(text):
         _fail(
             SearchError(
-                f"--modified-since: '{value}' is an ISO week date, which is not supported",
-                "use a calendar date, e.g. --modified-since 2026-01-01",
+                f"{flag}: '{value}' is an ISO week date, which is not supported",
+                f"use a calendar date, e.g. {flag} 2026-01-01",
             )
         )
     if _DATE_ONLY_RE.match(text):
@@ -348,18 +352,26 @@ def _validate_modified_since(value: str | None) -> str | None:
             else:
                 parsed_date = datetime.date.fromisoformat(text)
         except ValueError:
-            _invalid_modified_since(value)
+            _invalid_iso_date(value, flag)
         return parsed_date.isoformat()
     iso = f"{text[:-1]}+00:00" if text.endswith(("Z", "z")) else text
     try:
         parsed_dt = datetime.datetime.fromisoformat(iso)
     except ValueError:
-        _invalid_modified_since(value)
+        _invalid_iso_date(value, flag)
     if parsed_dt.tzinfo is None:
         parsed_dt = parsed_dt.replace(tzinfo=datetime.timezone.utc)
     else:
         parsed_dt = parsed_dt.astimezone(datetime.timezone.utc)
     return parsed_dt.replace(microsecond=0).isoformat().replace("+00:00", "Z")
+
+
+def _validate_modified_since(value: str | None) -> str | None:
+    return _validate_iso_date(value, "--modified-since")
+
+
+def _validate_created_since(value: str | None) -> str | None:
+    return _validate_iso_date(value, "--created-since")
 
 
 _SIZE_FACTORS = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000, "t": 1_000_000_000_000}
@@ -452,23 +464,30 @@ def _recency_hint(
     *,
     sort_by: str | None = None,
     modified_after: str | None = None,
+    created_after: str | None = None,
 ) -> None:
     """Nudge model searches toward recency when results or sort order skew old.
 
     Only applies to models (classic datasets are not stale). Fires when the
     caller sorted by cumulative popularity (`downloads`/`likes`) or when at
-    least half of dated results haven't been updated in over a year — unless
-    the caller already asked for recency (`--modified-since`, `--sort-by
-    trending`/`updated`).
+    least half of dated results were created over a year ago (falling back to
+    `last_modified` if an older backend omits `created_at`) — unless the caller
+    already asked for recency (`--created-since`, `--modified-since`,
+    `--sort-by trending`/`created`/`updated`).
     """
-    if kind != "models" or modified_after is not None or sort_by in ("trending", "updated"):
+    if (
+        kind != "models"
+        or created_after is not None
+        or modified_after is not None
+        or sort_by in ("trending", "created", "updated")
+    ):
         return
     cutoff = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=_MODEL_RECENCY_DAYS)
     popularity_sort = sort_by in ("downloads", "likes")
-    dated = [d for it in items if (d := _parse_iso_date(it.get("last_modified"))) is not None]
+    dated = [d for it in items if (d := _parse_iso_date(it.get("created_at") or it.get("last_modified"))) is not None]
     mostly_old = bool(dated) and sum(1 for d in dated if d < cutoff) * 2 >= len(dated)
     if popularity_sort or mostly_old:
-        _hint(f"recent models? try --modified-since {cutoff.isoformat()} or --sort-by trending")
+        _hint(f"recent models? try --created-since {cutoff.isoformat()} (past year) or --sort-by trending")
 
 
 def _search_hints(
@@ -479,6 +498,7 @@ def _search_hints(
     requested: int | None = None,
     sort_by: str | None = None,
     modified_after: str | None = None,
+    created_after: str | None = None,
 ) -> None:
     if not items:
         _hint("no matches — try broader terms or drop --min-likes/--min-downloads filters")
@@ -505,7 +525,13 @@ def _search_hints(
     # neighbourhood ("iSAID" -> --task tabular-classification), so skip it there.
     if not weak:
         _narrow_hint(items, used_filters)
-        _recency_hint(items, kind, sort_by=sort_by, modified_after=modified_after)
+        _recency_hint(
+            items,
+            kind,
+            sort_by=sort_by,
+            modified_after=modified_after,
+            created_after=created_after,
+        )
     # The bulk/offline pointer is static and repeats on every search; only spend
     # the two lines when the caller looks like they need it.
     if weak or (requested is not None and requested >= _BULK_K_THRESHOLD):
@@ -535,6 +561,7 @@ def datasets(
     license: LicenseOpt = None,
     language: LanguageOpt = None,
     modified_since: ModifiedSinceOpt = None,
+    created_since: CreatedSinceOpt = None,
     format: FormatOpt = OutputFormat.auto,
 ) -> None:
     """Semantic search over datasets."""
@@ -546,6 +573,7 @@ def datasets(
     _validate_min(min_downloads, "--min-downloads")
     license = _normalize_license(license)
     modified_after = _validate_modified_since(modified_since)
+    created_after = _validate_created_since(created_since)
     try:
         items = client.search(
             "datasets",
@@ -558,12 +586,24 @@ def datasets(
             license=license,
             language=language,
             modified_after=modified_after,
+            created_after=created_after,
         )
     except SearchError as e:
         _fail(e)
     _emit(items, "datasets", query=query)
-    used = any(f is not None for f in (sort_by, min_likes, min_downloads, task, license, language, modified_after))
-    _search_hints(items, "datasets", used_filters=used, requested=k, sort_by=sort_by, modified_after=modified_after)
+    used = any(
+        f is not None
+        for f in (sort_by, min_likes, min_downloads, task, license, language, modified_after, created_after)
+    )
+    _search_hints(
+        items,
+        "datasets",
+        used_filters=used,
+        requested=k,
+        sort_by=sort_by,
+        modified_after=modified_after,
+        created_after=created_after,
+    )
 
 
 @app.command()
@@ -583,6 +623,7 @@ def models(
     license: LicenseOpt = None,
     language: LanguageOpt = None,
     modified_since: ModifiedSinceOpt = None,
+    created_since: CreatedSinceOpt = None,
     no_quantized: Annotated[
         bool,
         typer.Option(
@@ -601,6 +642,7 @@ def models(
     _validate_min(min_downloads, "--min-downloads")
     license = _normalize_license(license)
     modified_after = _validate_modified_since(modified_since)
+    created_after = _validate_created_since(created_since)
     min_pc = _parse_count(min_params, "--min-params")
     max_pc = _parse_count(max_params, "--max-params")
     if min_pc is not None and max_pc is not None and min_pc > max_pc:
@@ -624,6 +666,7 @@ def models(
             license=license,
             language=language,
             modified_after=modified_after,
+            created_after=created_after,
             exclude_quantized=no_quantized,
         )
     except SearchError as e:
@@ -631,9 +674,28 @@ def models(
     _emit(items, "models", query=query)
     used = no_quantized or any(
         f is not None
-        for f in (sort_by, min_likes, min_downloads, min_pc, max_pc, task, license, language, modified_after)
+        for f in (
+            sort_by,
+            min_likes,
+            min_downloads,
+            min_pc,
+            max_pc,
+            task,
+            license,
+            language,
+            modified_after,
+            created_after,
+        )
     )
-    _search_hints(items, "models", used_filters=used, requested=k, sort_by=sort_by, modified_after=modified_after)
+    _search_hints(
+        items,
+        "models",
+        used_filters=used,
+        requested=k,
+        sort_by=sort_by,
+        modified_after=modified_after,
+        created_after=created_after,
+    )
 
 
 @app.command()
@@ -648,6 +710,7 @@ def similar(
     license: LicenseOpt = None,
     language: LanguageOpt = None,
     modified_since: ModifiedSinceOpt = None,
+    created_since: CreatedSinceOpt = None,
     format: FormatOpt = OutputFormat.auto,
 ) -> None:
     """Find datasets or models similar to a given repo (auto-detects the type)."""
@@ -658,6 +721,7 @@ def similar(
     _validate_min(min_downloads, "--min-downloads")
     license = _normalize_license(license)
     modified_after = _validate_modified_since(modified_since)
+    created_after = _validate_created_since(created_since)
 
     if type is not None:
         requested = type.strip().lower()
@@ -697,6 +761,7 @@ def similar(
                 license=license,
                 language=language,
                 modified_after=modified_after,
+                created_after=created_after,
             )
             _emit(items, kind, repo_id=repo_id)
             _similar_hints(items, kind)

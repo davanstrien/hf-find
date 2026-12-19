@@ -118,11 +118,11 @@ hexgrad/Kokoro-82M   100.0%  7.5k  13.8M      0 apache-2.0 text-to-speech      K
 
 When a coding agent is driving — detected the same best-effort way native `hf` does (a Hub-maintained agent-harness registry plus `AI_AGENT` / `AGENT`) — output switches automatically: TSV rows on stdout, hints on stderr. Force it with `--format agent`; force the human table with `--format human`. Coding agents can use the bundled [`SKILL.md`](SKILL.md), which covers the same commands, filters, and output contract.
 
-TSV columns are `id`, `similarity` (raw float), `likes`, `downloads`, [`param_count` for models], `license`, `task`, `last_modified`, and `summary` last (free text; tabs and newlines escaped, so it parses as a clean table):
+TSV columns are `id`, `similarity` (raw float), `likes`, `downloads`, [`param_count` for models], `license`, `task`, `created_at`, and `summary` last (free text; tabs and newlines escaped, so it parses as a clean table):
 
 ```bash
 $ AI_AGENT=1 hf find models "OCR" -k 2   # stdout (tab-separated):
-model_id	similarity	likes	downloads	param_count	license	task	last_modified	summary
+model_id	similarity	likes	downloads	param_count	license	task	created_at	summary
 PleIAs/OCRerrcr	0.7209532856941223	15	3	434014210	apache-2.0	token-classification	2025-11-18T14:22:10Z	OCRerrcr is a DeBERTa-v2-based token classification model for English, French, and German that detects OCR errors, trained on 1,000 documents from the Finance Commons and Common Corpus with an agnostic error rate.
 Fondelton/Richardson	0.6932852864265442	0	0	0	cc0-1.0	None	2026-02-04T09:11:03Z	This English OCR model is a fine-tune of DeepSeek-OCR trained on the FineWiki and GSM8K datasets for text recognition tasks.
 ```
@@ -133,10 +133,10 @@ For a structured payload, pass **`--format json`** — one object per invocation
 
 ```bash
 $ hf find datasets "medieval manuscripts" -k 2 --format json   # stdout:
-{"query": "medieval manuscripts", "type": "datasets", "count": 2, "results": [{"dataset_id": "Vault-of-History/Medival_Manuscripts", "similarity": 0.8268911838531494, "summary": "This English, Latin, and Greek text-classification dataset archives medieval manuscript records from the 5th to 15th centuries, focusing on their historical context, typology, and illumination status for digital humanities research.", "likes": 0, "downloads": 29, "task": "text-classification", "license": "cc-by-nc-4.0", "language": "en, la, el", "last_modified": "2026-08-13T07:55:01Z"}, {"dataset_id": "biglam/icdar2021-historical-document-dating", "similarity": 0.824470043182373, "summary": "This dataset contains 13,810 medieval manuscript page images from e-codices, labeled with their period and confidence interval to support palaeographical dating tasks.", "likes": 2, "downloads": 13, "task": "image-classification", "license": "cc-by-4.0", "language": null, "last_modified": "2026-08-03T16:58:54Z"}]}
+{"query": "medieval manuscripts", "type": "datasets", "count": 2, "results": [{"dataset_id": "Vault-of-History/Medival_Manuscripts", "similarity": 0.8268911838531494, "summary": "This English, Latin, and Greek text-classification dataset archives medieval manuscript records from the 5th to 15th centuries, focusing on their historical context, typology, and illumination status for digital humanities research.", "likes": 0, "downloads": 29, "task": "text-classification", "license": "cc-by-nc-4.0", "language": "en, la, el", "last_modified": "2026-08-13T07:55:01Z", "created_at": "2026-08-13T07:50:12Z"}, {"dataset_id": "biglam/icdar2021-historical-document-dating", "similarity": 0.824470043182373, "summary": "This dataset contains 13,810 medieval manuscript page images from e-codices, labeled with their period and confidence interval to support palaeographical dating tasks.", "likes": 2, "downloads": 13, "task": "image-classification", "license": "cc-by-4.0", "language": null, "last_modified": "2026-08-03T16:58:54Z", "created_at": "2024-06-12T10:15:00Z"}]}
 ```
 
-The object carries `{query, type, count, results[]}`; each result has `dataset_id` / `model_id`, `similarity`, `summary`, `likes`, `downloads`, `license`, `task`, `language`, `last_modified` (and `param_count` for models). `similar` swaps `query` for `repo_id`; `trending` returns `{type, count, results[]}`, and `status` a single object — so `status` emits JSON in both agent and json modes.
+The object carries `{query, type, count, results[]}`; each result has `dataset_id` / `model_id`, `similarity`, `summary`, `likes`, `downloads`, `license`, `task`, `language`, `last_modified`, `created_at` (and `param_count` for models). `similar` swaps `query` for `repo_id`; `trending` returns `{type, count, results[]}`, and `status` a single object — so `status` emits JSON in both agent and json modes.
 
 Hints go to **stderr** in `human` and `agent` modes. Here is the stderr from the medieval-manuscripts example above:
 
@@ -155,7 +155,7 @@ Hints go to stderr and point at existing commands the caller can run next — ne
 - after `datasets` / `models` → `explore: hf find similar <top-id>` and `view: hf datasets card <id>`; an unfiltered search whose top match is strong also gets a `narrow:` line with filters built from the result set
 - when the top similarity is below `0.70` → a low-similarity warning, and the `narrow:` hint is suppressed, because narrowing a bad result set points further into the wrong neighbourhood
 - when fewer than `-k` results come back → a short-result-set warning (filters and near-duplicate collapse both shrink result sets)
-- on `models` searches where results skew older than a year or `--sort-by downloads`/`likes` is used without a recency filter → a `recent models?` nudge toward `--modified-since` / `--sort-by trending`
+- on `models` searches where results skew older than a year (`created_at`) or `--sort-by downloads`/`likes` is used without a recency filter → a `recent models?` nudge toward `--created-since` / `--sort-by trending`
 - the bulk/offline DuckDB pointer (`duckdb -c ...`) appears only for empty/weak matches or large pulls (`-k >= 50`), so an ordinary search stays at a few lines
 - after `similar` → the text-search variant and the card view
 - after `trending` → `explore: hf find similar <top-id>`; when empty, a pointer to `hf find status` (stale index?) and `hf datasets ls --sort trending_score` (live Hub trending)

@@ -100,6 +100,7 @@ def test_search_datasets_sends_filters_and_omits_none(monkeypatch: pytest.Monkey
         license="apache-2.0",
         language="en",
         modified_after="2026-01-01",
+        created_after="2025-06-01",
     )
     assert items == [{"dataset_id": "org/ds"}]
     call = backend.last
@@ -114,6 +115,7 @@ def test_search_datasets_sends_filters_and_omits_none(monkeypatch: pytest.Monkey
         "license": "apache-2.0",
         "language": "en",
         "modified_after": "2026-01-01",
+        "created_after": "2025-06-01",
     }
     # Size bounds are model-only; datasets must never send them.
     assert "min_param_count" not in call["params"]

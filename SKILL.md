@@ -38,9 +38,10 @@ Available on `datasets`, `models` and `similar`:
 - `--task` — pipeline/task tag, e.g. `image-segmentation`, `object-detection`, `text-generation`
 - `--license` — e.g. `apache-2.0`, `mit`, `cc-by-4.0` (case-insensitive)
 - `--language` — e.g. `en` (also matches ISO-639-3 equivalents)
-- `--modified-since` — ISO date, e.g. `2026-01-01`
+- `--created-since` — ISO date on original repo creation (`created_at`), e.g. `2026-01-01`
+- `--modified-since` — ISO date on last repo commit (`last_modified`, includes README/metadata edits)
 - `--min-likes`, `--min-downloads` — quality floor; `--min-downloads 100` cuts most abandoned repos
-- `--sort-by likes|downloads|trending|updated` — re-rank the matches (default: semantic similarity)
+- `--sort-by likes|downloads|trending|updated|created` — re-rank the matches (default: semantic similarity)
 
 Models also take `--min-params` / `--max-params`, accepting `2B`, `500M` or a plain int, and
 `--no-quantized`, which drops quantized mirrors (GGUF/MLX/AWQ/GPTQ/FP8) entirely. Quantized copies
@@ -57,15 +58,21 @@ When it matters that a result is real and maintained, add `--min-downloads` or `
 downloads` rather than trusting the default order.
 
 For **models**, both semantic search and `--sort-by downloads` favour older, heavily cited
-checkpoints. When picking a base model to fine-tune, check `last_modified` and cross-check with
-`--modified-since` or `--sort-by trending` (note `last_modified` also moves on card/metadata edits,
-so verify release age with `hf models info <id>` when architecture generation matters).
+checkpoints. When picking a base model to fine-tune, check `created_at` and pair with
+`--created-since` or `--sort-by trending` (prefer `--created-since` over `--modified-since`:
+old checkpoints often have recent `last_modified` dates from README or metadata edits).
+
+For **evaluation splits**, note that `hf find similar <train_ds>` surfaces same-family derivatives
+and sibling repackagings — useful for finding more training data or checking provenance, not for
+picking an independent OOD eval set. For an independent OOD benchmark, run a separate filtered
+`hf find datasets` query (e.g. with `--task text-retrieval` or your target task).
 
 ## Reading the output
 
-Each result carries `license`, `task`, and `last_modified` alongside the id, similarity, likes,
+Each result carries `license`, `task`, and `created_at` alongside the id, similarity, likes,
 downloads and a one-sentence summary — so there is no need to call `hf datasets info` /
-`hf models info` per candidate just to check a licence or rough recency.
+`hf models info` per candidate just to check a licence or release date (`last_modified` is also
+included in `--format json`).
 
 The summary describes the card, not the files. Before committing to a dataset for training,
 confirm it actually holds what you need (`hf datasets info <id>`): some repos hold annotations
