@@ -56,11 +56,16 @@ Ranking is by semantic similarity alone, so a 0-download mirror can outrank the 
 When it matters that a result is real and maintained, add `--min-downloads` or `--sort-by
 downloads` rather than trusting the default order.
 
+For **models**, both semantic search and `--sort-by downloads` favour older, heavily cited
+checkpoints. When picking a base model to fine-tune, check `last_modified` and cross-check with
+`--modified-since` or `--sort-by trending` (note `last_modified` also moves on card/metadata edits,
+so verify release age with `hf models info <id>` when architecture generation matters).
+
 ## Reading the output
 
-Each result carries `license` and `task` alongside the id, similarity, likes, downloads and a
-one-sentence summary — so there is no need to call `hf datasets info` / `hf models info` per
-candidate just to check a licence.
+Each result carries `license`, `task`, and `last_modified` alongside the id, similarity, likes,
+downloads and a one-sentence summary — so there is no need to call `hf datasets info` /
+`hf models info` per candidate just to check a licence or rough recency.
 
 The summary describes the card, not the files. Before committing to a dataset for training,
 confirm it actually holds what you need (`hf datasets info <id>`): some repos hold annotations

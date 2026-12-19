@@ -118,13 +118,13 @@ hexgrad/Kokoro-82M   100.0%  7.5k  13.8M      0 apache-2.0 text-to-speech      K
 
 When a coding agent is driving — detected the same best-effort way native `hf` does (a Hub-maintained agent-harness registry plus `AI_AGENT` / `AGENT`) — output switches automatically: TSV rows on stdout, hints on stderr. Force it with `--format agent`; force the human table with `--format human`. Coding agents can use the bundled [`SKILL.md`](SKILL.md), which covers the same commands, filters, and output contract.
 
-TSV columns are `id`, `similarity` (raw float), `likes`, `downloads`, [`param_count` for models], `license`, `task`, and `summary` last (free text; tabs and newlines escaped, so it parses as a clean table):
+TSV columns are `id`, `similarity` (raw float), `likes`, `downloads`, [`param_count` for models], `license`, `task`, `last_modified`, and `summary` last (free text; tabs and newlines escaped, so it parses as a clean table):
 
 ```bash
 $ AI_AGENT=1 hf find models "OCR" -k 2   # stdout (tab-separated):
-model_id	similarity	likes	downloads	param_count	license	task	summary
-PleIAs/OCRerrcr	0.7209532856941223	15	3	434014210	apache-2.0	token-classification	OCRerrcr is a DeBERTa-v2-based token classification model for English, French, and German that detects OCR errors, trained on 1,000 documents from the Finance Commons and Common Corpus with an agnostic error rate.
-Fondelton/Richardson	0.6932852864265442	0	0	0	cc0-1.0	None	This English OCR model is a fine-tune of DeepSeek-OCR trained on the FineWiki and GSM8K datasets for text recognition tasks.
+model_id	similarity	likes	downloads	param_count	license	task	last_modified	summary
+PleIAs/OCRerrcr	0.7209532856941223	15	3	434014210	apache-2.0	token-classification	2025-11-18T14:22:10Z	OCRerrcr is a DeBERTa-v2-based token classification model for English, French, and German that detects OCR errors, trained on 1,000 documents from the Finance Commons and Common Corpus with an agnostic error rate.
+Fondelton/Richardson	0.6932852864265442	0	0	0	cc0-1.0	None	2026-02-04T09:11:03Z	This English OCR model is a fine-tune of DeepSeek-OCR trained on the FineWiki and GSM8K datasets for text recognition tasks.
 ```
 
 (Missing card fields render as `None` in TSV, matching native `hf` agent tables.)
@@ -155,7 +155,8 @@ Hints go to stderr and point at existing commands the caller can run next — ne
 - after `datasets` / `models` → `explore: hf find similar <top-id>` and `view: hf datasets card <id>`; an unfiltered search whose top match is strong also gets a `narrow:` line with filters built from the result set
 - when the top similarity is below `0.70` → a low-similarity warning, and the `narrow:` hint is suppressed, because narrowing a bad result set points further into the wrong neighbourhood
 - when fewer than `-k` results come back → a short-result-set warning (filters and near-duplicate collapse both shrink result sets)
-- the bulk/offline DuckDB pointer appears only for weak matches or bulk searches (`-k >= 20`), so an ordinary search stays at a few lines
+- on `models` searches where results skew older than a year or `--sort-by downloads`/`likes` is used without a recency filter → a `recent models?` nudge toward `--modified-since` / `--sort-by trending`
+- the bulk/offline DuckDB pointer (`duckdb -c ...`) appears only for empty/weak matches or large pulls (`-k >= 50`), so an ordinary search stays at a few lines
 - after `similar` → the text-search variant and the card view
 - after `trending` → `explore: hf find similar <top-id>`; when empty, a pointer to `hf find status` (stale index?) and `hf datasets ls --sort trending_score` (live Hub trending)
 - after `status` → a warning when the last data refresh (or index timestamp) is more than 7 days old
@@ -172,7 +173,7 @@ Hint: check the id, or search for it: hf find datasets "<name>"
 
 ## Bulk / offline access
 
-The CLI is built for interactive, per-query lookups. When you want to filter or aggregate across the whole corpus, join it against your own data, or work offline, go straight to the public dataset the backend is built from, [`davanstrien/search-v3-embeddings`](https://huggingface.co/datasets/davanstrien/search-v3-embeddings): one-sentence summaries, embeddings, and card metadata for the indexed dataset and model cards. On a weak match or a bulk search (`-k >= 20`), the CLI prints this as a stderr hint.
+The CLI is built for interactive, per-query lookups. When you want to filter or aggregate across the whole corpus, join it against your own data, or work offline, go straight to the public dataset the backend is built from, [`davanstrien/search-v3-embeddings`](https://huggingface.co/datasets/davanstrien/search-v3-embeddings): one-sentence summaries, embeddings, and card metadata for the indexed dataset and model cards. On an empty/weak match or a large pull (`-k >= 50`), the CLI prints this as a stderr hint.
 
 With `hf datasets sql`:
 

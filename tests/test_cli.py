@@ -54,6 +54,7 @@ DATASET_ITEMS: list[dict[str, Any]] = [
         "downloads": 22_200,
         "license": "apache-2.0",
         "task": "image-segmentation, object-detection",
+        "last_modified": "2026-11-01T10:00:00Z",
         "summary": "Alpha dataset summary.",
     },
     {
@@ -63,6 +64,7 @@ DATASET_ITEMS: list[dict[str, Any]] = [
         "downloads": 12,
         "license": "mit",
         "task": "image-segmentation",
+        "last_modified": "2026-10-15T08:00:00Z",
         "summary": "Beta dataset summary.",
     },
 ]
@@ -76,6 +78,7 @@ MODEL_ITEMS: list[dict[str, Any]] = [
         "param_count": 434_014_210,
         "license": "apache-2.0",
         "task": "image-text-to-text",
+        "last_modified": "2026-11-10T12:00:00Z",
         "summary": "Model A summary.",
     },
 ]
@@ -238,11 +241,12 @@ def test_datasets_agent_tsv_columns_and_raw_meta(stub: Stub) -> None:
     result = run("datasets", "medieval manuscripts", "-k", "2", "--format", "agent")
     assert result.exit_code == 0
     lines = result.stdout.splitlines()
-    assert lines[0] == "dataset_id\tsimilarity\tlikes\tdownloads\tlicense\ttask\tsummary"
+    assert lines[0] == "dataset_id\tsimilarity\tlikes\tdownloads\tlicense\ttask\tlast_modified\tsummary"
     assert lines[1] == (
-        "org/alpha\t0.82\t1200\t22200\tapache-2.0\timage-segmentation, object-detection\tAlpha dataset summary."
+        "org/alpha\t0.82\t1200\t22200\tapache-2.0\timage-segmentation, object-detection\t"
+        "2026-11-01T10:00:00Z\tAlpha dataset summary."
     )
-    assert lines[2].startswith("org/beta\t0.78\t4\t12\tmit\timage-segmentation\t")
+    assert lines[2].startswith("org/beta\t0.78\t4\t12\tmit\timage-segmentation\t2026-10-15T08:00:00Z\t")
     stderr = strip_ansi(result.stderr)
     assert "Hint: explore: hf find similar org/alpha" in stderr
     assert "Hint: view: hf datasets card org/alpha" in stderr
@@ -253,8 +257,10 @@ def test_models_agent_tsv_includes_param_count(stub: Stub) -> None:
     result = run("models", "OCR", "-k", "1", "--format", "agent")
     assert result.exit_code == 0
     lines = result.stdout.splitlines()
-    assert lines[0] == "model_id\tsimilarity\tlikes\tdownloads\tparam_count\tlicense\ttask\tsummary"
-    assert lines[1].startswith("org/model-a\t0.72\t15\t3\t434014210\tapache-2.0\timage-text-to-text\t")
+    assert lines[0] == "model_id\tsimilarity\tlikes\tdownloads\tparam_count\tlicense\ttask\tlast_modified\tsummary"
+    assert lines[1].startswith(
+        "org/model-a\t0.72\t15\t3\t434014210\tapache-2.0\timage-text-to-text\t2026-11-10T12:00:00Z\t"
+    )
 
 
 def test_datasets_json_payload_and_empty_stderr(stub: Stub) -> None:
@@ -754,7 +760,7 @@ def test_short_result_set_warning(stub: Stub) -> None:
 
 @pytest.mark.parametrize(
     ("similarity", "k", "expect_duckdb"),
-    [(0.82, 5, False), (0.82, 20, True), (0.65, 5, True)],
+    [(0.82, 5, False), (0.82, 20, False), (0.82, 50, True), (0.65, 5, True)],
 )
 def test_duckdb_escape_hatch_is_conditional(stub: Stub, similarity: float, k: int, expect_duckdb: bool) -> None:
     stub.search_items = [dict(DATASET_ITEMS[0], similarity=similarity)]
@@ -762,7 +768,52 @@ def test_duckdb_escape_hatch_is_conditional(stub: Stub, similarity: float, k: in
     stderr = strip_ansi(result.stderr)
     assert ("hf://datasets/davanstrien/search-v3-embeddings" in stderr) is expect_duckdb
     if expect_duckdb:
-        assert "duckdb" in stderr
+        assert 'duckdb -c "SELECT ' in stderr
+
+
+def test_model_recency_hint_fires_on_old_models_or_popularity_sort(stub: Stub) -> None:
+    old_date = (datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=500)).isoformat()
+    recent_date = (datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=10)).isoformat()
+
+    # Recent models + default sort -> no recency hint
+    stub.search_items = [dict(MODEL_ITEMS[0], last_modified=f"{recent_date}T00:00:00Z")]
+    assert "recent models?" not in strip_ansi(run("models", "OCR", "-k", "1", "--format", "agent").stderr)
+
+    # Recent models + --sort-by downloads -> hint fires (popularity sorts skew old)
+    stderr_dl = strip_ansi(run("models", "OCR", "-k", "1", "--sort-by", "downloads", "--format", "agent").stderr)
+    assert "recent models?" in stderr_dl
+    assert "--modified-since " in stderr_dl
+    assert "--sort-by trending" in stderr_dl
+
+    # Old models + default sort -> hint fires
+    stub.search_items = [dict(MODEL_ITEMS[0], last_modified=f"{old_date}T00:00:00Z")]
+    assert "recent models?" in strip_ansi(run("models", "OCR", "-k", "1", "--format", "agent").stderr)
+
+    # Suppressed when caller already passed --modified-since or --sort-by trending/updated
+    assert "recent models?" not in strip_ansi(
+        run("models", "OCR", "-k", "1", "--modified-since", "2026-01-01", "--format", "agent").stderr
+    )
+    assert "recent models?" not in strip_ansi(
+        run("models", "OCR", "-k", "1", "--sort-by", "trending", "--format", "agent").stderr
+    )
+    assert "recent models?" not in strip_ansi(
+        run("models", "OCR", "-k", "1", "--sort-by", "updated", "--format", "agent").stderr
+    )
+
+    # Suppressed on weak matches
+    stub.search_items = [dict(MODEL_ITEMS[0], similarity=0.65, last_modified=f"{old_date}T00:00:00Z")]
+    assert "recent models?" not in strip_ansi(run("models", "OCR", "-k", "1", "--format", "agent").stderr)
+
+    # Never fires on datasets, even when old or sorted by downloads
+    stub.search_items = [dict(DATASET_ITEMS[0], last_modified=f"{old_date}T00:00:00Z")]
+    assert "recent models?" not in strip_ansi(
+        run("datasets", "OCR", "-k", "1", "--sort-by", "downloads", "--format", "agent").stderr
+    )
+
+    # Stays off stderr in json/quiet
+    stub.search_items = [dict(MODEL_ITEMS[0], last_modified=f"{old_date}T00:00:00Z")]
+    for fmt in ("json", "quiet"):
+        assert run("models", "OCR", "-k", "1", "--format", fmt).stderr == ""
 
 
 def test_hints_stay_off_stderr_in_json_and_quiet(stub: Stub) -> None:
@@ -980,7 +1031,7 @@ def test_merged_streams_put_rows_before_hints(local_backend: str, fmt: str) -> N
     merged = strip_ansi(proc.stdout)
     lines = [line for line in merged.splitlines() if line.strip()]
     if fmt == "agent":
-        assert lines[0].startswith("dataset_id\tsimilarity\tlikes\tdownloads\tlicense\ttask\tsummary")
+        assert lines[0].startswith("dataset_id\tsimilarity\tlikes\tdownloads\tlicense\ttask\tlast_modified\tsummary")
     else:
         assert lines[0].startswith("ID ")
         assert "LICENSE" in lines[0] and "TASK" in lines[0]

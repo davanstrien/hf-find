@@ -192,13 +192,14 @@ def _agent_headers(kind: str) -> list[str]:
 
     Summary goes last because it is free text; the raw API field names are used
     (matching the JSON payload) and floats/ints are emitted unrounded for agents.
-    `license` and `task` ride in the result row because an agent otherwise has to
-    spend a `hf models info` call per candidate to recover them.
+    `license`, `task`, and `last_modified` ride in the result row because an
+    agent otherwise has to spend a `hf models info` call per candidate to check
+    permissions or repo age.
     """
     headers = [_id_key(kind), "similarity", "likes", "downloads"]
     if kind == "models":
         headers.append("param_count")
-    headers += ["license", "task", "summary"]
+    headers += ["license", "task", "last_modified", "summary"]
     return headers
 
 
@@ -401,12 +402,18 @@ def _escape_hatch_hint(kind: str) -> None:
     """
     cfg = "datasets" if kind == "datasets" else "models"
     _hint(f"bulk/offline? the full corpus is public: hf://datasets/{_CORPUS_REPO}")
-    _hint(f"  e.g. duckdb \"SELECT id, summary FROM 'hf://datasets/{_CORPUS_REPO}/{cfg}/part-*.parquet' LIMIT 10\"")
+    _hint(f"  e.g. duckdb -c \"SELECT id, summary FROM 'hf://datasets/{_CORPUS_REPO}/{cfg}/part-*.parquet' LIMIT 10\"")
 
 
 # Below this cosine the result set is topically unrelated rather than merely
 # imperfect: "iSAID aerial" peaks at 0.66 and returns aircraft-CFD datasets.
 _WEAK_SIM = 0.70
+
+# Age threshold (days) for nudging model searches toward recency filters.
+_MODEL_RECENCY_DAYS = 365
+
+# Bulk `-k` threshold for showing the offline DuckDB escape hatch on strong matches.
+_BULK_K_THRESHOLD = 50
 
 
 def _modal(items: list[dict[str, Any]], field: str) -> str | None:
@@ -439,12 +446,39 @@ def _narrow_hint(items: list[dict[str, Any]], used_filters: bool) -> None:
     _hint(f"narrow: {' '.join(parts)}")
 
 
+def _recency_hint(
+    items: list[dict[str, Any]],
+    kind: str,
+    *,
+    sort_by: str | None = None,
+    modified_after: str | None = None,
+) -> None:
+    """Nudge model searches toward recency when results or sort order skew old.
+
+    Only applies to models (classic datasets are not stale). Fires when the
+    caller sorted by cumulative popularity (`downloads`/`likes`) or when at
+    least half of dated results haven't been updated in over a year — unless
+    the caller already asked for recency (`--modified-since`, `--sort-by
+    trending`/`updated`).
+    """
+    if kind != "models" or modified_after is not None or sort_by in ("trending", "updated"):
+        return
+    cutoff = datetime.datetime.now(datetime.timezone.utc).date() - datetime.timedelta(days=_MODEL_RECENCY_DAYS)
+    popularity_sort = sort_by in ("downloads", "likes")
+    dated = [d for it in items if (d := _parse_iso_date(it.get("last_modified"))) is not None]
+    mostly_old = bool(dated) and sum(1 for d in dated if d < cutoff) * 2 >= len(dated)
+    if popularity_sort or mostly_old:
+        _hint(f"recent models? try --modified-since {cutoff.isoformat()} or --sort-by trending")
+
+
 def _search_hints(
     items: list[dict[str, Any]],
     kind: str,
     *,
     used_filters: bool = False,
     requested: int | None = None,
+    sort_by: str | None = None,
+    modified_after: str | None = None,
 ) -> None:
     if not items:
         _hint("no matches — try broader terms or drop --min-likes/--min-downloads filters")
@@ -471,9 +505,10 @@ def _search_hints(
     # neighbourhood ("iSAID" -> --task tabular-classification), so skip it there.
     if not weak:
         _narrow_hint(items, used_filters)
+        _recency_hint(items, kind, sort_by=sort_by, modified_after=modified_after)
     # The bulk/offline pointer is static and repeats on every search; only spend
     # the two lines when the caller looks like they need it.
-    if weak or (requested is not None and requested >= 20):
+    if weak or (requested is not None and requested >= _BULK_K_THRESHOLD):
         _escape_hatch_hint(kind)
 
 
@@ -528,7 +563,7 @@ def datasets(
         _fail(e)
     _emit(items, "datasets", query=query)
     used = any(f is not None for f in (sort_by, min_likes, min_downloads, task, license, language, modified_after))
-    _search_hints(items, "datasets", used_filters=used, requested=k)
+    _search_hints(items, "datasets", used_filters=used, requested=k, sort_by=sort_by, modified_after=modified_after)
 
 
 @app.command()
@@ -598,7 +633,7 @@ def models(
         f is not None
         for f in (sort_by, min_likes, min_downloads, min_pc, max_pc, task, license, language, modified_after)
     )
-    _search_hints(items, "models", used_filters=used, requested=k)
+    _search_hints(items, "models", used_filters=used, requested=k, sort_by=sort_by, modified_after=modified_after)
 
 
 @app.command()
